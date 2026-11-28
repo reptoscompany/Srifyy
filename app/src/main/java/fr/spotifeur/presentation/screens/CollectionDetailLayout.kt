@@ -30,6 +30,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
@@ -46,8 +47,11 @@ import fr.spotifeur.data.Music
 import fr.spotifeur.data.model.toAlbum
 import fr.spotifeur.presentation.components.ExpressiveScrollBar
 import fr.spotifeur.presentation.components.MiniPlayerHeight
-import fr.spotifeur.ui.theme.LocalSpotifeurDarkTheme
+import fr.spotifeur.ui.glass.GlassMotionSpecs
+import fr.spotifeur.ui.glass.GlassMotionSprings
+import fr.spotifeur.ui.glass.LocalGlassMotion
 import fr.spotifeur.ui.theme.LocalShowScrollbar
+import fr.spotifeur.ui.theme.SpotifeurStatusBarStyle
 import fr.spotifeur.presentation.viewmodel.PlayerViewModel
 
 
@@ -63,15 +67,25 @@ internal fun CollectionDetailLayout(
     hiddenLeadingItems: Int = 0,
     content: LazyListScope.() -> Unit,
 ) {
-    val isDarkTheme = LocalSpotifeurDarkTheme.current
     val base = MaterialTheme.colorScheme
     val pair = item.imageUrl?.let { uri -> remember(uri) { ui.getAlbumColorSchemeFlow(uri) }.collectAsStateWithLifecycle().value }
-    val colors = pair?.let { if (isDarkTheme) it.dark else it.light } ?: base
+    val colors = pair?.dark ?: base
     val configuration = LocalConfiguration.current
     val density = LocalDensity.current
     val coroutineScope = rememberCoroutineScope()
     val hasSong by ui.derivedHasSong.collectAsStateWithLifecycle()
-    val fabBottomPadding by animateDpAsState(if (hasSong) MiniPlayerHeight + 16.dp else 16.dp, label = "detailBottom")
+    val motion = LocalGlassMotion.current
+    val fabBottomPadding by animateDpAsState(
+        targetValue = if (hasSong) MiniPlayerHeight + 16.dp else 16.dp,
+        animationSpec = motion.spec(GlassMotionSpecs.StandardDp),
+        label = "detailBottom"
+    )
+    SpotifeurStatusBarStyle(
+        color = Color.Transparent,
+        useDarkIcons = false,
+        navigationColor = Color.Transparent,
+        useDarkNavigationIcons = false,
+    )
     MaterialTheme(colorScheme = colors) {
         val statusBarHeight = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
         val minTopBarHeight = 64.dp + statusBarHeight
@@ -153,19 +167,28 @@ internal fun CollectionDetailLayout(
                     coroutineScope.launch {
                         topBarHeight.animateTo(
                             targetValue,
-                            spring(stiffness = Spring.StiffnessMedium)
+                            motion.spec(GlassMotionSprings.standard())
                         )
                     }
                 }
             }
         }
 
+        val backdropPrimary = MaterialTheme.colorScheme.primary
+        val backdropGradientBrush = remember(backdropPrimary) {
+            androidx.compose.ui.graphics.Brush.verticalGradient(
+                colors = listOf(
+                    backdropPrimary.copy(alpha = 0.20f),
+                    fr.spotifeur.ui.glass.GlassTokens.CanvasObsidian.copy(alpha = 0.94f),
+                    fr.spotifeur.ui.glass.GlassTokens.CanvasBlack,
+                )
+            )
+        }
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .background(
-                    color = MaterialTheme.colorScheme.surface
-                )
+                .background(fr.spotifeur.ui.glass.GlassTokens.CanvasObsidian)
+                .background(backdropGradientBrush)
                 .nestedScroll(nestedScrollConnection)
         ) {
             val currentTopBarHeightDp = with(density) { topBarHeight.value.toDp() }
@@ -201,7 +224,10 @@ internal fun CollectionDetailLayout(
                         .padding(
                             top = minTopBarHeight + 12.dp,
                             bottom = fabBottomPadding + 80.dp
-                        )
+                        ),
+                    thickness = 5.dp,
+                    thumbColor = fr.spotifeur.ui.glass.GlassTokens.VioletHighlight.copy(alpha = 0.72f),
+                    trackColor = androidx.compose.ui.graphics.Color.White.copy(alpha = 0.12f)
                 )
             }
 

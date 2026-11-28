@@ -33,8 +33,13 @@ import fr.spotifeur.data.SpotifyLyricsSource
 import fr.spotifeur.data.SpotifyRadio
 import fr.spotifeur.playback.SpotifyPlayer
 import fr.spotifeur.data.SessionVault
+import fr.spotifeur.data.Login5ChallengeUnsupported
+import fr.spotifeur.data.Login5Error
+import fr.spotifeur.data.Login5ProtocolRefused
+import fr.spotifeur.data.METHOD_PASSWORD
 import fr.spotifeur.data.Music
 import fr.spotifeur.data.SpotifyFailure
+import fr.spotifeur.data.SpotifyRateLimited
 import fr.spotifeur.data.BackgroundRequests
 import fr.spotifeur.data.SpotifySearch
 import fr.spotifeur.data.SpotifySession
@@ -90,6 +95,7 @@ data class AccountUi(
     val codeEmail: String? = null,
     val error: String? = null,
     val restoring: Boolean = false,
+    val offerEmailCodeFallback: Boolean = false,
 )
 
 data class LibraryUi(val content: HomeLibrary? = null, val loading: Boolean = false, val error: String? = null) {
@@ -129,19 +135,31 @@ class SpotifeurModel(private val app: Application) : AndroidViewModel(app) {
     private var accountJob: Job? = null
     private val mutableAccount = MutableStateFlow(AccountUi())
     val account = mutableAccount.asStateFlow()
+    private val mutableStartupIntroDone = MutableStateFlow(false)
+    val startupIntroDone = mutableStartupIntroDone.asStateFlow()
+    fun finishStartupIntro() { mutableStartupIntroDone.value = true }
+    /** Tracks an explicit request from Settings to open Spotify sign-in even if YouTube Music is connected. */
+    private val mutableSpotifySignInRequested = MutableStateFlow(false)
+    val spotifySignInRequested = mutableSpotifySignInRequested.asStateFlow()
     /** The app is used without a Spotify account: local files, YouTube Music and multi-service playlists. */
     private val mutableGuest = MutableStateFlow(app.getSharedPreferences("music_library", 0).getBoolean(KEY_GUEST, false))
     val guest = mutableGuest.asStateFlow()
     fun continueWithoutAccount() {
+        mutableSpotifySignInRequested.value = false
         preferences.edit { putBoolean(KEY_GUEST, true) }
         mutableGuest.value = true
         if (remote == null) installLibrary(emptyLibrary(), false)
         search(discovery.value.query)
     }
-    /** Back to the sign-in screen, from the settings of a guest. */
+    /** Back to the sign-in screen, from the settings of a guest or YouTube-only session. */
     fun showSignIn() {
+        mutableSpotifySignInRequested.value = true
         preferences.edit { putBoolean(KEY_GUEST, false) }
         mutableGuest.value = false
+    }
+    /** Closes an optional Spotify sign-in prompt back into the app when another session is active. */
+    fun dismissSpotifySignInPrompt() {
+        mutableSpotifySignInRequested.value = false
     }
     private val transport = SpotifyTransport()
     private val vault = SessionVault(app)
@@ -150,7 +168,7 @@ class SpotifeurModel(private val app: Application) : AndroidViewModel(app) {
         devicePreferences.edit { putString("id", id) }
     }
     private var pendingCode: CompletableDeferred<String>? = null
-    private val loginFlowId by lazy { UUID.randomUUID().toString() }
+    private val emailLoginCoordinator = EmailLoginCoordinator()
     private var remote: SpotifySearch? = null
     private var catalog: SpotifyCatalog? = null
     private var collections: SpotifyLibrary? = null
@@ -204,6 +222,7 @@ class SpotifeurModel(private val app: Application) : AndroidViewModel(app) {
     // YouTube Music account ----------------------------------------------------------------------
 
     val youTubeAccount = YouTubeAccount.info
+    val googleAccount = fr.spotifeur.data.auth.GoogleAccountStore.session
     private val mutableYouTubePlaylists = MutableStateFlow(decodePins(preferences.getString(KEY_YOUTUBE_PLAYLISTS, null)))
     /** The Google account's YouTube Music playlists, as last read; kept on the device between starts. */
     val youTubePlaylists = mutableYouTubePlaylists.asStateFlow()
@@ -216,12 +235,35 @@ class SpotifeurModel(private val app: Application) : AndroidViewModel(app) {
     private val youTubeRows = HashMap<String, YouTubeAccountPlaylist>()
     private var youTubeJob: Job? = null
 
+    /** Marks the native Credential Manager Google sign-in as active without creating YouTube Music web cookies. */
+    fun completeGoogleSignIn(session: fr.spotifeur.data.auth.GoogleAccountSession) {
+        mutableSpotifySignInRequested.value = false
+        preferences.edit { putBoolean(KEY_GUEST, false) }
+        mutableGuest.value = false
+        if (remote == null && mutableLibrary.value.content == null) {
+            installLibrary(emptyLibrary(), false)
+        }
+        search(discovery.value.query)
+        mutableMessage.value = app.getString(fr.spotifeur.R.string.google_auth_welcome, session.preferredLabel)
+    }
+
+    /** Clears the Credential Manager Google session stored on this device. */
+    fun signOutGoogleIdentity() {
+        viewModelScope.launch {
+            fr.spotifeur.data.auth.NativeGoogleAuth.signOut(app)
+        }
+    }
+
     /** Checks the cookies of Google's sign-in page, keeps them, then reads the library. */
     suspend fun connectGoogle(cookie: String, visitorData: String?, dataSyncId: String?): YouTubeAccountInfo {
         val info = withContext(Dispatchers.IO) { YouTubeAccount.connect(cookie, visitorData, dataSyncId) }
         // The cookies are now kept encrypted: the WebView's own copy is removed.
         runCatching { android.webkit.CookieManager.getInstance().apply { removeAllCookies(null); flush() } }
+        if (remote == null && mutableLibrary.value.content == null) {
+            installLibrary(emptyLibrary(), false)
+        }
         refreshYouTubeLibrary()
+        search(discovery.value.query)
         return info
     }
 
@@ -464,7 +506,9 @@ class SpotifeurModel(private val app: Application) : AndroidViewModel(app) {
     }
 
     init {
-        if (mutableGuest.value) installLibrary(emptyLibrary(), false)
+        if (mutableGuest.value || YouTubeAccount.signedIn || fr.spotifeur.data.auth.GoogleAccountStore.signedIn) {
+            installLibrary(emptyLibrary(), false)
+        }
         viewModelScope.launch {
             localPlaylistStore.playlists.collect { playlists ->
                 playlists.forEach { ui.register(it.asMusic()) }
@@ -518,6 +562,8 @@ class SpotifeurModel(private val app: Application) : AndroidViewModel(app) {
                 throw cancelled
             } catch (failure: Exception) {
                 showAccountError(failure)
+            } finally {
+                player.onAccountRestored()
             }
         }
     }
@@ -1164,7 +1210,11 @@ class SpotifeurModel(private val app: Application) : AndroidViewModel(app) {
     fun connectSpotifyEmail(address: String) {
         val email = address.trim()
         if (email.isBlank()) return
-        connect { session -> session.connectEmail(email, loginFlowId) { requestCode(it, email) } }
+        connect { session ->
+            emailLoginCoordinator.runAttempt { flowId ->
+                session.connectEmail(email, flowId) { requestCode(it, email) }
+            }
+        }
     }
 
     /** What Google returned for Spotify's client (code and ID token), read from the redirect before it loads. */
@@ -1186,6 +1236,8 @@ class SpotifeurModel(private val app: Application) : AndroidViewModel(app) {
                 throw cancelled
             } catch (failure: Exception) {
                 showAccountError(failure)
+            } finally {
+                player.onAccountRestored()
             }
         }
     }
@@ -1208,6 +1260,7 @@ class SpotifeurModel(private val app: Application) : AndroidViewModel(app) {
     }
 
     private fun finishAccount(session: SpotifySession) {
+        mutableSpotifySignInRequested.value = false
         SpotifyAccount.attach(session)
         // A guest who signs in keeps the multi-service playlists; the library now comes from Spotify.
         if (mutableLibrary.value.content?.let { it.playlists.isEmpty() && it.savedTrackCount == 0 } == true) mutableLibrary.value = LibraryUi()
@@ -1273,16 +1326,13 @@ class SpotifeurModel(private val app: Application) : AndroidViewModel(app) {
         mutableAccount.value = AccountUi(error = failure.message)
     }
 
+    fun clearAccountError() {
+        mutableAccount.update { it.copy(error = null, offerEmailCodeFallback = false) }
+    }
+
     private fun showAccountError(failure: Exception) {
         if (failure is SpotifyAuthRequired) vault.clear()
-        mutableAccount.value = AccountUi(
-            error = when (failure) {
-                is SpotifyFailure -> failure.message
-                is InvalidProtocolBufferException -> "Unexpected Android login response."
-                is IOException -> "The connection to Spotify was interrupted."
-                else -> "Could not open the Spotify session on this device."
-            },
-        )
+        mutableAccount.value = toAccountErrorUi(failure)
     }
 
     fun disconnectSpotify() {
@@ -1301,7 +1351,11 @@ class SpotifeurModel(private val app: Application) : AndroidViewModel(app) {
         catalog = null; collections = null; radio = null; lyrics = null
         mutableDetails.value = emptyMap()
         savedIds.value = emptySet(); mutableRecent.value = emptyList()
-        if (mutableGuest.value) installLibrary(emptyLibrary(), false) else mutableLibrary.value = LibraryUi()
+        if (mutableGuest.value || YouTubeAccount.signedIn || fr.spotifeur.data.auth.GoogleAccountStore.signedIn) {
+            installLibrary(emptyLibrary(), false)
+        } else {
+            mutableLibrary.value = LibraryUi()
+        }
         mutableAccount.value = AccountUi()
         mutableDiscovery.update { it.copy(spotifyEnabled = false) }
         search(discovery.value.query)
@@ -1318,6 +1372,7 @@ class SpotifeurModel(private val app: Application) : AndroidViewModel(app) {
     fun clearDiagnostics() = fr.spotifeur.data.diagnostics.DiagnosticLog.clear()
 
     override fun onCleared() {
+        player.persistNow()
         spotifyPlaylists.close()
         player.close()
     }
@@ -1562,5 +1617,42 @@ class SpotifeurModel(private val app: Application) : AndroidViewModel(app) {
         private const val MAX_LOCAL_RESULTS = 60
         private const val COVERS_PER_PAGE = 60
         private const val MAX_BACKGROUND_COVERS = 1500
+    }
+}
+
+/** Maps Spotify login exceptions to user-visible [AccountUi] state without exposing secrets. */
+internal fun toAccountErrorUi(failure: Throwable): AccountUi = when (failure) {
+    is Login5ChallengeUnsupported -> AccountUi(
+        error = failure.message,
+        offerEmailCodeFallback = failure.method == METHOD_PASSWORD,
+    )
+    is SpotifyRateLimited -> AccountUi(error = failure.message)
+    is Login5ProtocolRefused -> AccountUi(error = failure.message)
+    is Login5Error -> AccountUi(error = failure.message)
+    is SpotifyFailure -> AccountUi(error = failure.message)
+    is InvalidProtocolBufferException -> AccountUi(error = "Unexpected Android login response.")
+    is IOException -> AccountUi(error = "The connection to Spotify was interrupted.")
+    else -> AccountUi(error = "Could not open the Spotify session on this device.")
+}
+
+/**
+ * Generates a fresh UUID flow identifier per Spotify email login attempt and retains it across
+ * every step of that attempt (including code verification) until it finishes or is cancelled.
+ */
+internal class EmailLoginCoordinator(
+    private val nextFlowId: () -> String = { UUID.randomUUID().toString() },
+) {
+    @Volatile
+    var activeFlowId: String? = null
+        private set
+
+    suspend fun <T> runAttempt(block: suspend (flowId: String) -> T): T {
+        val flowId = nextFlowId()
+        activeFlowId = flowId
+        return try {
+            block(flowId)
+        } finally {
+            if (activeFlowId == flowId) activeFlowId = null
+        }
     }
 }

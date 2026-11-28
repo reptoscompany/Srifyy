@@ -8,42 +8,221 @@ internal data class GitHubRelease(
     val notes: String,
     val page: String,
     val apk: ReleaseApk?,
+    val title: String = "",
+    val metadataUrl: String? = null,
+    val checksumUrl: String? = null,
+    val versionCode: Long? = null,
+    val mandatory: Boolean = false,
+    val publishedAt: String = "",
 ) {
+    fun withResolvedSha256(sha256: String): GitHubRelease {
+        val currentApk = apk ?: return this
+        return copy(apk = currentApk.copy(sha256 = sha256.lowercase()))
+    }
+
+    fun mergeMetadata(metadata: ReleaseMetadata): GitHubRelease? {
+        val releaseVersion = Version.parse(tag) ?: return null
+        val metadataVersion = Version.parse(metadata.tag) ?: return null
+        if (releaseVersion.compareTo(metadataVersion) != 0) return null
+
+        val mergedApk = if (apk != null) {
+            if (!metadata.apkAssetName.equals(apk.name, ignoreCase = true)) return null
+            if (metadata.apkDownloadUrl != null && !metadata.apkDownloadUrl.equals(apk.url, ignoreCase = true)) return null
+            if (apk.sha256 != null && metadata.sha256 != null && apk.sha256 != metadata.sha256) return null
+            apk.copy(sha256 = apk.sha256 ?: metadata.sha256)
+        } else {
+            null
+        }
+
+        return copy(
+            apk = mergedApk,
+            notes = notes.ifBlank { metadata.releaseNotes.orEmpty() },
+            versionCode = metadata.versionCode,
+            mandatory = metadata.mandatory,
+        )
+    }
+
     companion object {
-        const val REPOSITORY = "jean-voila/Spotifeur"
+        const val REPOSITORY = "reptoscompany/Srifyy"
         const val LATEST_PAGE = "https://github.com/$REPOSITORY/releases/latest"
+        const val RELEASES_PAGE = "https://github.com/$REPOSITORY/releases"
         const val API = "https://api.github.com/repos/$REPOSITORY/releases"
+        const val LATEST_API = "$API/latest"
+
+        private val METADATA_ASSET_NAMES = setOf(
+            "srifyy-release.json",
+            "release-metadata.json",
+            "metadata.json",
+        )
+        private val SHA256_HEX = Regex("^[0-9a-fA-F]{64}$")
 
         fun parse(json: String): GitHubRelease? {
-            val root = JSONObject(json)
+            val root = runCatching { JSONObject(json) }.getOrNull() ?: return null
             if (root.optBoolean("draft") || root.optBoolean("prerelease")) return null
             val tag = root.optString("tag_name")
-            if (Version.parse(tag) == null) return null
+            val version = Version.parse(tag) ?: return null
             val page = root.optString("html_url").takeIf { isRepositoryUrl(it, "/releases/tag/") } ?: LATEST_PAGE
             val assets = root.optJSONArray("assets")
-            val apks = (0 until (assets?.length() ?: 0)).mapNotNull { index ->
-                val asset = assets!!.getJSONObject(index)
+
+            val apks = mutableListOf<ReleaseApk>()
+            val checksums = mutableListOf<Pair<String, String>>()
+            var metadataUrl: String? = null
+
+            for (index in 0 until (assets?.length() ?: 0)) {
+                val asset = assets?.optJSONObject(index) ?: continue
                 val name = asset.optString("name")
                 val url = asset.optString("browser_download_url")
-                if (!name.endsWith(".apk", ignoreCase = true) || !isRepositoryUrl(url, "/releases/download/")) return@mapNotNull null
-                if (asset.optString("state", "uploaded") != "uploaded") return@mapNotNull null
-                val digest = asset.optString("digest").takeUnless { it.isBlank() || it == "null" }
-                if (digest != null && !digest.matches(Regex("sha256:[0-9a-fA-F]{64}"))) return@mapNotNull null
-                ReleaseApk(name, url, asset.optLong("size", -1), digest?.substringAfter(':')?.lowercase())
+                if (!isRepositoryUrl(url, "/releases/download/")) continue
+                if (asset.optString("state", "uploaded") != "uploaded") continue
+
+                when {
+                    name.endsWith(".apk", ignoreCase = true) -> {
+                        val digest = asset.optString("digest").takeUnless { it.isBlank() || it == "null" }
+                        if (digest != null) {
+                            val rawHash = digest.removePrefix("sha256:").takeIf { digest.startsWith("sha256:") }
+                            if (rawHash == null || !rawHash.matches(SHA256_HEX)) continue
+                        }
+                        apks += ReleaseApk(
+                            name = name,
+                            url = url,
+                            bytes = asset.optLong("size", -1),
+                            sha256 = digest?.substringAfter(':')?.lowercase(),
+                        )
+                    }
+                    name.endsWith(".sha256", ignoreCase = true) -> checksums += name to url
+                    name.lowercase() in METADATA_ASSET_NAMES && metadataUrl == null -> metadataUrl = url
+                }
             }
+
             // Never guess between split builds, alternative signing keys or architectures.
-            val expected = "Spotifeur-v${Version.parse(tag)}.apk"
+            val expected = "SRIFYY-v$version.apk"
             val apk = apks.singleOrNull { it.name.equals(expected, ignoreCase = true) }
                 ?: apks.singleOrNull()
-            return GitHubRelease(tag, root.optString("body").takeUnless { it == "null" }.orEmpty(), page, apk)
+            val checksumUrl = if (apk != null) {
+                checksums.firstOrNull { it.first.equals("${apk.name}.sha256", ignoreCase = true) }?.second
+                    ?: checksums.singleOrNull()?.second
+            } else {
+                null
+            }
+
+            return GitHubRelease(
+                tag = tag,
+                notes = root.optString("body").takeUnless { it == "null" }.orEmpty(),
+                page = page,
+                apk = apk,
+                title = root.optString("name").takeUnless { it == "null" }.orEmpty(),
+                metadataUrl = metadataUrl,
+                checksumUrl = checksumUrl,
+                publishedAt = root.optString("published_at").takeUnless { it == "null" }.orEmpty(),
+            )
         }
 
-        private fun isRepositoryUrl(value: String, suffix: String): Boolean {
-            val url = value.toHttpUrlOrNull() ?: return false
-            return url.scheme == "https" && url.host == "github.com" && url.port == 443 &&
-                url.username.isEmpty() && url.password.isEmpty() &&
+        fun isUpdateEligible(
+            release: GitHubRelease,
+            installedVersionName: String,
+            installedVersionCode: Long,
+        ): Boolean {
+            val candidateVersion = Version.parse(release.tag) ?: return false
+            val installedVersion = Version.parse(installedVersionName) ?: return false
+            if (candidateVersion <= installedVersion) return false
+            val remoteCode = release.versionCode
+            if (remoteCode != null && remoteCode <= installedVersionCode) return false
+            return true
+        }
+
+        internal fun isRepositoryUrl(raw: String, suffix: String): Boolean {
+            val url = raw.toHttpUrlOrNull() ?: return false
+            return url.isHttps &&
+                url.host.equals("github.com", ignoreCase = true) &&
+                url.port == 443 &&
                 url.encodedPath.startsWith("/$REPOSITORY$suffix", ignoreCase = true)
         }
+    }
+}
+
+internal data class ReleaseMetadata(
+    val versionName: String,
+    val versionCode: Long?,
+    val tag: String,
+    val apkAssetName: String,
+    val apkDownloadUrl: String?,
+    val sha256: String?,
+    val releaseNotes: String?,
+    val mandatory: Boolean = false,
+) {
+    companion object {
+        private val SHA256_HEX = Regex("^[0-9a-fA-F]{64}$")
+
+        fun parse(json: String): ReleaseMetadata? {
+            val root = runCatching { JSONObject(json) }.getOrNull() ?: return null
+            val versionName = root.optString("versionName").trim()
+            val parsedName = Version.parse(versionName) ?: return null
+            val tag = root.optString("tag").trim().ifBlank { "v$parsedName" }
+            val parsedTag = Version.parse(tag) ?: return null
+            if (parsedName.compareTo(parsedTag) != 0) return null
+
+            val versionCode = if (root.has("versionCode") && !root.isNull("versionCode")) {
+                val parsed = root.optLong("versionCode", -1L)
+                if (parsed <= 0L) return null
+                parsed
+            } else {
+                null
+            }
+
+            val apkAssetName = (root.optString("apkAssetName").takeIf { it.isNotBlank() && it != "null" }
+                ?: root.optString("apkName").takeIf { it.isNotBlank() && it != "null" })
+                ?.trim()
+                ?: return null
+            if (!apkAssetName.endsWith(".apk", ignoreCase = true) || apkAssetName.contains('/') || apkAssetName.contains('\\')) {
+                return null
+            }
+
+            val rawDownloadUrl = (root.optString("apkDownloadUrl").takeIf { it.isNotBlank() && it != "null" }
+                ?: root.optString("downloadUrl").takeIf { it.isNotBlank() && it != "null" })
+                ?.trim()
+            if (rawDownloadUrl != null && !GitHubRelease.isRepositoryUrl(rawDownloadUrl, "/releases/download/")) {
+                return null
+            }
+
+            val rawSha256 = root.optString("sha256").takeIf { it.isNotBlank() && it != "null" }?.trim()
+            val normalizedSha256 = if (rawSha256 != null) {
+                val stripped = rawSha256.removePrefix("sha256:").trim()
+                if (!stripped.matches(SHA256_HEX)) return null
+                stripped.lowercase()
+            } else {
+                null
+            }
+
+            val releaseNotes = (root.optString("releaseNotes").takeUnless { it == "null" || it.isBlank() }
+                ?: root.optString("notes").takeUnless { it == "null" || it.isBlank() })
+
+            return ReleaseMetadata(
+                versionName = versionName,
+                versionCode = versionCode,
+                tag = tag,
+                apkAssetName = apkAssetName,
+                apkDownloadUrl = rawDownloadUrl,
+                sha256 = normalizedSha256,
+                releaseNotes = releaseNotes,
+                mandatory = root.optBoolean("mandatory", false),
+            )
+        }
+    }
+}
+
+internal object Sha256Checksum {
+    private val LINE_PATTERN = Regex("^([0-9a-fA-F]{64})(?:\\s+\\*?(.+))?$")
+
+    fun parse(content: String, expectedAssetName: String? = null): String? {
+        val firstLine = content.lineSequence().map { it.trim() }.firstOrNull { it.isNotEmpty() } ?: return null
+        val match = LINE_PATTERN.matchEntire(firstLine) ?: return null
+        val hash = match.groupValues[1].lowercase()
+        val fileName = match.groupValues.getOrNull(2)?.trim()?.takeIf { it.isNotEmpty() }
+        if (fileName != null && expectedAssetName != null) {
+            val normalizedFile = fileName.substringAfterLast('/').substringAfterLast('\\')
+            if (!normalizedFile.equals(expectedAssetName, ignoreCase = true)) return null
+        }
+        return hash
     }
 }
 
@@ -58,6 +237,10 @@ internal class Version private constructor(private val parts: List<Long>) : Comp
         }
         return 0
     }
+
+    override fun equals(other: Any?): Boolean = other is Version && compareTo(other) == 0
+
+    override fun hashCode(): Int = parts.dropLastWhile { it == 0L }.hashCode()
 
     override fun toString() = parts.joinToString(".")
 

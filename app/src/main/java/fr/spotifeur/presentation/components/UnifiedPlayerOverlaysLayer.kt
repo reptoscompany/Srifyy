@@ -24,6 +24,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onGloballyPositioned
@@ -94,7 +95,7 @@ internal fun UnifiedPlayerQueueLayer(
                     .matchParentSize()
                     .zIndex(0f)
                     .graphicsLayer { alpha = queueScrimAlpha }
-                    .background(MaterialTheme.colorScheme.scrim)
+                    .background(Color.Black.copy(alpha = 0.72f))
             )
         }
 

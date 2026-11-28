@@ -29,6 +29,10 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
+import fr.spotifeur.ui.glass.GlassMotionDurations
+import fr.spotifeur.ui.glass.GlassMotionEasing
+import fr.spotifeur.ui.glass.GlassMotionSpecs
+import fr.spotifeur.ui.glass.LocalGlassMotion
 import fr.spotifeur.ui.theme.LocalShowScrollbar
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.CornerRadius
@@ -36,6 +40,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.RoundRect
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
@@ -224,7 +229,9 @@ fun ExpressiveScrollBar(
     trackGap: Dp = 8.dp,
     dragLabelProvider: ((Int) -> String?)? = null,
     dragLabelSize: Dp = 40.dp,
-    dragLabelGap: Dp = 10.dp
+    dragLabelGap: Dp = 10.dp,
+    thumbColor: Color = MaterialTheme.colorScheme.primary,
+    trackColor: Color = MaterialTheme.colorScheme.secondaryContainer
 ) {
     if (!LocalShowScrollbar.current) return
 
@@ -251,22 +258,23 @@ fun ExpressiveScrollBar(
         val displayedProgress = remember(listState, gridState) { Animatable(0f) }
         var hasSyncedDisplayedProgress by remember(listState, gridState) { mutableStateOf(false) }
 
-        val primaryColor = MaterialTheme.colorScheme.primary
-        val surfaceVariantColor = MaterialTheme.colorScheme.secondaryContainer
+        val primaryColor = thumbColor
+        val surfaceVariantColor = trackColor
         val innerIcon = Icons.Rounded.UnfoldMore
         val indicatorRightCornerRadiusPx = with(LocalDensity.current) { indicatorRightCornerRadius.toPx() }
 
         val isInteracting = isPressed || isDragging
-        
+        val motion = LocalGlassMotion.current
+
         val animatedWidth by animateDpAsState(
             targetValue = if (isInteracting) expandedIndicatorWidth else thickness,
-            animationSpec = tween(durationMillis = 200),
+            animationSpec = motion.spec(GlassMotionSpecs.FastDp),
             label = "WidthAnimation"
         )
-        
+
         val iconAlpha by animateFloatAsState(
             targetValue = if (isInteracting) 1f else 0f,
-            animationSpec = tween(durationMillis = 200),
+            animationSpec = motion.spec(GlassMotionSpecs.FastFloat),
             label = "IconAlpha"
         )
         val density = LocalDensity.current
@@ -474,9 +482,11 @@ fun ExpressiveScrollBar(
                         if (shouldSmoothJump) {
                             displayedProgress.animateTo(
                                 targetValue = targetProgress,
-                                animationSpec = tween(
-                                    durationMillis = 70,
-                                    easing = FastOutSlowInEasing
+                                animationSpec = motion.spec(
+                                    tween(
+                                        durationMillis = GlassMotionDurations.VeryFast,
+                                        easing = GlassMotionEasing.Standard
+                                    )
                                 )
                             )
                         } else {
@@ -515,17 +525,17 @@ fun ExpressiveScrollBar(
 
         val dragLabelAlpha by animateFloatAsState(
             targetValue = if (showDragLabel) 1f else 0f,
-            animationSpec = tween(durationMillis = 180, easing = FastOutSlowInEasing),
+            animationSpec = motion.spec(GlassMotionSpecs.FastFloat),
             label = "DragLabelAlpha"
         )
         val dragLabelScale by animateFloatAsState(
             targetValue = if (showDragLabel) 1f else 0.82f,
-            animationSpec = tween(durationMillis = 180, easing = FastOutSlowInEasing),
+            animationSpec = motion.spec(GlassMotionSpecs.FastFloat),
             label = "DragLabelScale"
         )
         val dragLabelSlide by animateDpAsState(
             targetValue = if (showDragLabel) 0.dp else 8.dp,
-            animationSpec = tween(durationMillis = 180, easing = FastOutSlowInEasing),
+            animationSpec = motion.spec(GlassMotionSpecs.FastDp),
             label = "DragLabelSlide"
         )
 

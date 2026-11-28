@@ -9,7 +9,19 @@ import okhttp3.RequestBody.Companion.toRequestBody
 internal class Login5ProtocolRefused(message: String) : SpotifyFailure(message)
 
 /** Login5 answered with an error code (`LoginResponse` field 2). */
-internal class Login5Error(message: String, val error: Int, status: Int? = null) : SpotifyFailure(message, status)
+internal class Login5Error(
+    message: String,
+    val error: Int,
+    status: Int? = null,
+    val fromProtocolFallback: Boolean = false,
+) : SpotifyFailure(message, status)
+
+/** Spotify returned a security challenge (e.g. CAPTCHA, WebAuthn, or integrity check) that cannot be shown natively. */
+internal class Login5ChallengeUnsupported(
+    message: String,
+    val challengeField: Int?,
+    val method: Int,
+) : SpotifyFailure(message)
 
 internal class StoredCredential(val username: String, val bytes: ByteArray)
 
@@ -27,10 +39,14 @@ internal class Login5(
         email: String,
         flowId: String,
         code: suspend (Int) -> String,
-    ): LoginGrant = exchange(
-        clientToken, 111, proto { writeString(1, email) },
-        version = 4, flowId = flowId, requestCode = code,
-    )
+    ): LoginGrant = try {
+        exchange(
+            clientToken, METHOD_EMAIL, proto { writeString(1, email) },
+            version = 4, flowId = flowId, requestCode = code,
+        )
+    } catch (failure: Login5ProtocolRefused) {
+        throw Login5ProtocolRefused("Spotify rejected email-code sign-in on login protocol v4.")
+    }
 
     /**
      * Password sign-in. The 9.2 app sends `NativePassword` (1 id, 2 password) as field 101 of a v4
@@ -46,12 +62,23 @@ internal class Login5(
             writeString(1, username)
             writeString(2, password)
         }
+        val flowId = java.util.UUID.randomUUID().toString()
         try {
             return try {
-                exchange(clientToken, 101, credential, version = 4, flowId = java.util.UUID.randomUUID().toString(), requestCode = code)
-            } catch (failure: SpotifyFailure) {
-                if (failure !is Login5ProtocolRefused) throw failure
-                exchange(clientToken, 101, credential, requestCode = code)
+                exchange(clientToken, METHOD_PASSWORD, credential, version = 4, flowId = flowId, requestCode = code)
+            } catch (failure: Login5ProtocolRefused) {
+                try {
+                    exchange(clientToken, METHOD_PASSWORD, credential, requestCode = code)
+                } catch (fallbackRefused: Login5ProtocolRefused) {
+                    throw Login5ProtocolRefused("Spotify rejected both modern (v4) and legacy (v3) password login protocols.")
+                } catch (fallbackError: Login5Error) {
+                    throw Login5Error(
+                        fallbackError.message ?: "Spotify rejected password sign-in after protocol fallback.",
+                        fallbackError.error,
+                        fallbackError.status,
+                        fromProtocolFallback = true,
+                    )
+                }
             }
         } finally {
             credential.fill(0)
@@ -134,24 +161,7 @@ internal class Login5(
             }
             response.message(1)?.let(::readGrant)?.let { return it }
             response.number(2)?.let { error ->
-                throw when (error) {
-                    1 -> Login5Error(
-                        when {
-                            method == 111 && codeSubmitted -> "Spotify rejected the login code. Start signing in again."
-                            method == 111 -> "Spotify rejected the email sign-in."
-                            method == GOOGLE_SIGN_IN -> "Spotify did not accept this Google account. It must be linked to a Spotify account."
-                            else -> "Spotify rejected the credentials."
-                        },
-                        1, 401,
-                    )
-                    3 -> Login5ProtocolRefused("Spotify rejected Android login protocol v$version.")
-                    5 -> Login5Error(
-                        if (method == GOOGLE_SIGN_IN) "Spotify found no account linked to this Google account."
-                        else "Spotify does not know this account.", 5, 401,
-                    )
-                    6, 8 -> SpotifyFailure("Spotify asks to try again later.", 429)
-                    else -> Login5Error("Spotify sign-in rejected (code $error).", error)
-                }
+                throw mapLogin5Error(error, method, version, codeSubmitted)
             }
 
             val challengeContext = response.bytes(5) ?: throw SpotifyFailure("Missing Login5 context.")
@@ -177,11 +187,8 @@ internal class Login5(
                 } else {
                     val code = challenge.message(2) ?: run {
                         val type = (3..10).firstOrNull { challenge.bytes(it) != null }
-                        fr.spotifeur.data.diagnostics.DiagnosticLog.record("login", "unsupported challenge field=${type ?: "unknown"} v$version")
-                        throw SpotifyFailure(
-                            if (method == 101) "Spotify asks for a check Spotifeur cannot show. Sign in with a code sent by email instead."
-                            else "Spotify requires an Android challenge that is not implemented yet.",
-                        )
+                        fr.spotifeur.data.diagnostics.DiagnosticLog.record("login", "unsupported challenge field=${type ?: "unknown"} method=$method v$version")
+                        throw unsupportedChallengeFailure(method, type)
                     }
                     val length = code.number(2)?.takeIf { it in 1..12 } ?: 6
                     val value = requestCode(length)
@@ -205,5 +212,44 @@ internal class Login5(
     }
 }
 
+internal const val METHOD_PASSWORD = 101
+internal const val METHOD_EMAIL = 111
 /** `LoginRequest` field of `GoogleSignInCredential` (librespot's v3 schema; accepted as a credential in v4). */
 internal const val GOOGLE_SIGN_IN = 108
+
+internal fun mapLogin5Error(
+    error: Int,
+    method: Int,
+    version: Int,
+    codeSubmitted: Boolean,
+): SpotifyFailure = when (error) {
+    1 -> Login5Error(
+        when {
+            method == METHOD_EMAIL && codeSubmitted -> "Spotify rejected the verification code. Request a new code to try again."
+            method == METHOD_EMAIL -> "Spotify could not sign in with that email address."
+            method == GOOGLE_SIGN_IN -> "Spotify did not accept this Google account. It must be linked to a Spotify account."
+            else -> "Incorrect email/username or password. Check your credentials and try again."
+        },
+        1, 401,
+    )
+    3 -> Login5ProtocolRefused("Spotify rejected Android login protocol v$version.")
+    5 -> Login5Error(
+        when (method) {
+            GOOGLE_SIGN_IN -> "Spotify found no account linked to this Google account."
+            METHOD_EMAIL -> "Spotify found no account for that email address."
+            else -> "Spotify found no account for that email or username."
+        },
+        5, 401,
+    )
+    6, 8 -> SpotifyRateLimited("Spotify is limiting sign-in attempts right now. Wait a minute and try again.", 60_000L)
+    else -> Login5Error("Spotify sign-in was rejected (code $error).", error)
+}
+
+internal fun unsupportedChallengeFailure(method: Int, challengeField: Int?): Login5ChallengeUnsupported {
+    val message = if (method == METHOD_PASSWORD) {
+        "Spotify requested an additional security check (CAPTCHA, WebAuthn, or device integrity) that SRIFYY cannot show. Use an email verification code instead."
+    } else {
+        "Spotify requires a security check that SRIFYY cannot complete natively. Wait and retry later."
+    }
+    return Login5ChallengeUnsupported(message, challengeField, method)
+}

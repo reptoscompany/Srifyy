@@ -2,9 +2,8 @@ package fr.spotifeur.presentation.screens
 
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.FastOutSlowInEasing
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -26,6 +25,9 @@ import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import fr.spotifeur.ui.glass.GlassMotionSpecs
+import fr.spotifeur.ui.glass.GlassTokens
+import fr.spotifeur.ui.glass.LocalGlassMotion
 import kotlinx.coroutines.launch
 import kotlin.math.abs
 
@@ -41,30 +43,38 @@ fun TabAnimation(
     selectedIndex: Int,
     onClick: () -> Unit,
     transformOrigin: TransformOrigin = TransformOrigin.Center,
+    useGlass: Boolean = false,
     content: @Composable () -> Unit
 ) {
     val hapticFeedback = LocalHapticFeedback.current
+    val motion = LocalGlassMotion.current
     val isSelected = index == selectedIndex
     val scale = remember { Animatable(1f) }
     val offsetX = remember { Animatable(0f) }
     var hasAnimatedSelectionChange by remember { mutableStateOf(false) }
 
-    val animationSpec = tween<Float>(durationMillis = 250, easing = FastOutSlowInEasing)
+    val animationSpec = motion.spec(GlassMotionSpecs.StandardFloat)
 
+    val targetSelectedColor = if (useGlass) GlassTokens.FillAccent else selectedColor
+    val targetOnSelectedColor = if (useGlass) GlassTokens.TextPrimary else onSelectedColor
+    val targetUnselectedColor = if (useGlass) GlassTokens.FillSubtle else unselectedColor
+    val targetOnUnselectedColor = if (useGlass) GlassTokens.TextSecondary else onUnselectedColor
+
+    val colorSpec = motion.spec(GlassMotionSpecs.StandardColor)
     val backgroundColor by animateColorAsState(
-        targetValue = if (isSelected) selectedColor else unselectedColor,
-        animationSpec = tween(durationMillis = 200),
+        targetValue = if (isSelected) targetSelectedColor else targetUnselectedColor,
+        animationSpec = colorSpec,
         label = "Tab Background Color"
     )
     val contentColor by animateColorAsState(
-        targetValue = if (isSelected) onSelectedColor else onUnselectedColor,
-        animationSpec = tween(durationMillis = 200),
+        targetValue = if (isSelected) targetOnSelectedColor else targetOnUnselectedColor,
+        animationSpec = colorSpec,
         label = "Tab Content Color"
     )
 
     // Animate only on actual selection changes, not on the first composition.
-    LaunchedEffect(selectedIndex) {
-        if (!hasAnimatedSelectionChange) {
+    LaunchedEffect(selectedIndex, motion.reducedMotion) {
+        if (!hasAnimatedSelectionChange || motion.reducedMotion) {
             hasAnimatedSelectionChange = true
             scale.snapTo(1f)
             offsetX.snapTo(0f)
@@ -112,6 +122,17 @@ fun TabAnimation(
             .background(
                 color = backgroundColor,
                 shape = RoundedCornerShape(50)
+            )
+            .then(
+                if (useGlass) {
+                    Modifier.border(
+                        width = if (isSelected) 1.dp else 0.75.dp,
+                        brush = if (isSelected) GlassTokens.VioletBorderBrush else GlassTokens.SubtleBorderBrush,
+                        shape = RoundedCornerShape(50)
+                    )
+                } else {
+                    Modifier
+                }
             ),
         selected = isSelected,
         text = content,

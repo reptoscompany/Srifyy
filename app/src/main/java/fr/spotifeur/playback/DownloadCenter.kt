@@ -238,8 +238,8 @@ object DownloadCenter {
         val context = checkNotNull(app)
         try {
             withContext(Dispatchers.IO) { AudioIndex.get(context).describe(track, played = false) }
-            // YouTube Music tracks, and Spotify tracks without an account, are kept as their YouTube Music file.
-            YouTubeUris.of(track, SpotifyAccount.signedIn)?.let { uri ->
+            // YouTube Music tracks, and Spotify tracks without an account or native runtime, are kept as their YouTube Music file.
+            YouTubeUris.of(track, SpotifyAccount.signedIn, BuildConfig.NATIVE_RUNTIME)?.let { uri ->
                 val request = DownloadRequest.Builder(track.id, uri).setCustomCacheKey(YouTubeUris.cacheKey(track.id))
                     .setData(encodePins(listOf(track)).toByteArray()).build()
                 if (records.values.any { record -> record.tracks.any { it.id == track.id } }) {

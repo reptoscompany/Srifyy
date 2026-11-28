@@ -2,11 +2,11 @@ package fr.spotifeur.presentation.components.player
 
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.AnimationSpec
-import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.FiniteAnimationSpec
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -22,9 +22,7 @@ import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.SkipNext
 import androidx.compose.material.icons.rounded.SkipPrevious
-import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
-import androidx.compose.material3.MotionScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -35,13 +33,19 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import fr.spotifeur.R
 import fr.spotifeur.presentation.components.LocalMaterialTheme
+import fr.spotifeur.ui.glass.GlassMotionSpecs
+import fr.spotifeur.ui.glass.LocalGlassMotion
 import kotlinx.coroutines.delay
 import racra.compose.smooth_corner_rect_library.AbsoluteSmoothCornerShape
 
@@ -50,7 +54,6 @@ private enum class PlaybackButtonType { NONE, PREVIOUS, PLAY_PAUSE, NEXT }
 /** How long a skip button stays enlarged after a press. */
 private const val SKIP_PRESS_MS = 280L
 
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun AnimatedPlaybackControls(
     isPlayingProvider: () -> Boolean,
@@ -76,6 +79,8 @@ fun AnimatedPlaybackControls(
     tintNextIcon: Color = tintOtherIcons,
     playPauseIconSize: Dp = 36.dp,
     iconSize: Dp = 32.dp,
+    otherButtonsBorderBrush: Brush? = null,
+    playPauseBorderBrush: Brush? = null,
 ) {
     val isPlaying = isPlayingProvider()
     var lastClicked by remember { mutableStateOf<PlaybackButtonType?>(null) }
@@ -87,9 +92,10 @@ fun AnimatedPlaybackControls(
     var playPauseVisualState by remember { mutableStateOf(isPlaying) }
     var pendingPlayPauseState by remember { mutableStateOf<Boolean?>(null) }
     val hapticFeedback = LocalHapticFeedback.current
-
-    val motionScheme = remember { MotionScheme.expressive() }
-    val defaultSpatialDpSpec = remember { motionScheme.defaultSpatialSpec<Dp>() }
+    val motion = LocalGlassMotion.current
+    val resolvedPressSpec = motion.animationSpec(pressAnimationSpec)
+    val defaultSpatialDpSpec = motion.spec(GlassMotionSpecs.StandardDp)
+    val fastEffectsSpec = motion.spec(GlassMotionSpecs.VeryFastFloat)
 
     LaunchedEffect(lastClicked, clickTrigger) {
         if (lastClicked != null) {
@@ -144,7 +150,7 @@ fun AnimatedPlaybackControls(
 
             val prevWeight by animateFloatAsState(
                 targetValue = weightFor(PlaybackButtonType.PREVIOUS),
-                animationSpec = pressAnimationSpec,
+                animationSpec = resolvedPressSpec,
                 label = "prevWeight"
             )
             Box(
@@ -153,7 +159,14 @@ fun AnimatedPlaybackControls(
                     .fillMaxHeight()
                     .clip(CircleShape)
                     .background(colorPreviousButton)
-                    .clickable {
+                    .then(
+                        if (otherButtonsBorderBrush != null) {
+                            Modifier.border(1.dp, otherButtonsBorderBrush, CircleShape)
+                        } else {
+                            Modifier
+                        }
+                    )
+                    .clickable(role = Role.Button) {
                         lastClicked = PlaybackButtonType.PREVIOUS
                         clickTrigger++
                         // The command goes out at once; the press animation runs alongside.
@@ -163,7 +176,7 @@ fun AnimatedPlaybackControls(
             ) {
                 Icon(
                     imageVector = Icons.Rounded.SkipPrevious,
-                    contentDescription = "Anterior",
+                    contentDescription = stringResource(R.string.player_cd_previous),
                     tint = tintPreviousIcon,
                     modifier = Modifier.size(iconSize)
                 )
@@ -171,7 +184,7 @@ fun AnimatedPlaybackControls(
 
             val playWeight by animateFloatAsState(
                 targetValue = weightFor(PlaybackButtonType.PLAY_PAUSE),
-                animationSpec = pressAnimationSpec,
+                animationSpec = resolvedPressSpec,
                 label = "playWeight"
             )
             val playCorner by animateDpAsState(
@@ -179,25 +192,33 @@ fun AnimatedPlaybackControls(
                 animationSpec = defaultSpatialDpSpec,
                 label = "playCorner"
             )
+            val playShape = AbsoluteSmoothCornerShape(
+                cornerRadiusTL = playCorner,
+                smoothnessAsPercentTR = 60,
+                cornerRadiusBL = playCorner,
+                smoothnessAsPercentTL = 60,
+                cornerRadiusTR = playCorner,
+                smoothnessAsPercentBL = 60,
+                cornerRadiusBR = playCorner,
+                smoothnessAsPercentBR = 60
+            )
             Box(
                 modifier = Modifier
                     .weight(playWeight)
                     .fillMaxHeight()
                     .graphicsLayer {
                         clip = true
-                        shape = AbsoluteSmoothCornerShape(
-                            cornerRadiusTL = playCorner,
-                            smoothnessAsPercentTR = 60,
-                            cornerRadiusBL = playCorner,
-                            smoothnessAsPercentTL = 60,
-                            cornerRadiusTR = playCorner,
-                            smoothnessAsPercentBL = 60,
-                            cornerRadiusBR = playCorner,
-                            smoothnessAsPercentBR = 60
-                        )
+                        shape = playShape
                     }
                     .background(colorPlayPause)
-                    .clickable {
+                    .then(
+                        if (playPauseBorderBrush != null) {
+                            Modifier.border(1.dp, playPauseBorderBrush, playShape)
+                        } else {
+                            Modifier
+                        }
+                    )
+                    .clickable(role = Role.Button) {
                         lastClicked = PlaybackButtonType.PLAY_PAUSE
                         clickTrigger++
                         hapticFeedback.performHapticFeedback(HapticFeedbackType.TextHandleMove)
@@ -209,13 +230,13 @@ fun AnimatedPlaybackControls(
                     isPlaying = playPauseVisualState,
                     tint = tintPlayPauseIcon,
                     size = playPauseIconSize,
-                    motionScheme = motionScheme
+                    animationSpec = fastEffectsSpec,
                 )
             }
 
             val nextWeight by animateFloatAsState(
                 targetValue = weightFor(PlaybackButtonType.NEXT),
-                animationSpec = pressAnimationSpec,
+                animationSpec = resolvedPressSpec,
                 label = "nextWeight"
             )
             Box(
@@ -224,7 +245,14 @@ fun AnimatedPlaybackControls(
                     .fillMaxHeight()
                     .clip(CircleShape)
                     .background(colorNextButton)
-                    .clickable {
+                    .then(
+                        if (otherButtonsBorderBrush != null) {
+                            Modifier.border(1.dp, otherButtonsBorderBrush, CircleShape)
+                        } else {
+                            Modifier
+                        }
+                    )
+                    .clickable(role = Role.Button) {
                         lastClicked = PlaybackButtonType.NEXT
                         clickTrigger++
                         // The command goes out at once; the press animation runs alongside.
@@ -234,7 +262,7 @@ fun AnimatedPlaybackControls(
             ) {
                 Icon(
                     imageVector = Icons.Rounded.SkipNext,
-                    contentDescription = "Siguiente",
+                    contentDescription = stringResource(R.string.player_cd_next),
                     tint = tintNextIcon,
                     modifier = Modifier.size(iconSize)
                 )
@@ -248,16 +276,16 @@ private fun MorphingPlayPauseIcon(
     isPlaying: Boolean,
     tint: Color,
     size: Dp,
-    motionScheme: MotionScheme
+    animationSpec: FiniteAnimationSpec<Float>,
 ) {
     Crossfade(
         targetState = isPlaying,
-        animationSpec = motionScheme.fastEffectsSpec(),
+        animationSpec = animationSpec,
         label = "playPauseCrossfade"
     ) { playing ->
         Icon(
             imageVector = if (playing) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
-            contentDescription = if (playing) "Pausar" else "Reproducir",
+            contentDescription = stringResource(if (playing) R.string.player_cd_pause else R.string.common_play),
             tint = tint,
             modifier = Modifier.size(size)
         )

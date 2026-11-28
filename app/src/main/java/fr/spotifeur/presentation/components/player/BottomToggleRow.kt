@@ -1,18 +1,20 @@
 package fr.spotifeur.presentation.components.player
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import androidx.media3.common.Player
 import fr.spotifeur.R
-import fr.spotifeur.presentation.components.LocalMaterialTheme
 import fr.spotifeur.presentation.components.ToggleSegmentButton
+import fr.spotifeur.ui.glass.GlassTokens
 import racra.compose.smooth_corner_rect_library.AbsoluteSmoothCornerShape
 
 @Composable
@@ -24,50 +26,42 @@ fun BottomToggleRow(
     onShuffleToggle: () -> Unit,
     onRepeatToggle: () -> Unit,
     onFavoriteToggle: () -> Unit,
-    activeColorMain: Color = MaterialTheme.colorScheme.primary,
-    activeColorSecondary: Color = MaterialTheme.colorScheme.secondary,
-    activeColorTertiary: Color = MaterialTheme.colorScheme.tertiary,
-    onActiveColorMain: Color = MaterialTheme.colorScheme.onPrimary,
-    onActiveColorSecondary: Color = MaterialTheme.colorScheme.onSecondary,
-    onActiveColorTertiary: Color = MaterialTheme.colorScheme.onTertiary,
-    inactiveColor: Color = MaterialTheme.colorScheme.surfaceContainerHighest,
-    inactiveContentColor: Color = MaterialTheme.colorScheme.onSurfaceVariant,
-    containerColor: Color = MaterialTheme.colorScheme.surfaceContainer
+    activeColorMain: Color = GlassTokens.FillAccent,
+    activeColorSecondary: Color = GlassTokens.FillAccent,
+    activeColorTertiary: Color = GlassTokens.FillAccent,
+    onActiveColorMain: Color = GlassTokens.VioletHighlight,
+    onActiveColorSecondary: Color = GlassTokens.VioletHighlight,
+    onActiveColorTertiary: Color = GlassTokens.VioletHighlight,
+    inactiveColor: Color = GlassTokens.FillSubtle,
+    inactiveContentColor: Color = GlassTokens.TextSecondary,
+    containerColor: Color = GlassTokens.FillStandard,
+    containerBorderBrush: Brush = GlassTokens.SpecularBorderBrush,
+    activeBorderBrush: Brush = GlassTokens.VioletBorderBrush,
+    inactiveBorderBrush: Brush = GlassTokens.SubtleBorderBrush,
 ) {
     val isFavorite = isFavoriteProvider()
     val rowCorners = 60.dp
+    val rowShape = AbsoluteSmoothCornerShape(
+        cornerRadiusBL = rowCorners,
+        smoothnessAsPercentTR = 60,
+        cornerRadiusBR = rowCorners,
+        smoothnessAsPercentBL = 60,
+        cornerRadiusTL = rowCorners,
+        smoothnessAsPercentBR = 60,
+        cornerRadiusTR = rowCorners,
+        smoothnessAsPercentTL = 60
+    )
 
     Box(
-        modifier = modifier.background(
-            color = containerColor,
-            shape = AbsoluteSmoothCornerShape(
-                cornerRadiusBL = rowCorners,
-                smoothnessAsPercentTR = 60,
-                cornerRadiusBR = rowCorners,
-                smoothnessAsPercentBL = 60,
-                cornerRadiusTL = rowCorners,
-                smoothnessAsPercentBR = 60,
-                cornerRadiusTR = rowCorners,
-                smoothnessAsPercentTL = 60
-            )
-        )
+        modifier = modifier
+            .background(color = containerColor, shape = rowShape)
+            .border(width = 1.dp, brush = containerBorderBrush, shape = rowShape)
     ) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(8.dp)
-                .clip(
-                    AbsoluteSmoothCornerShape(
-                        cornerRadiusBL = rowCorners,
-                        smoothnessAsPercentTR = 60,
-                        cornerRadiusBR = rowCorners,
-                        smoothnessAsPercentBL = 60,
-                        cornerRadiusTL = rowCorners,
-                        smoothnessAsPercentBR = 60,
-                        cornerRadiusTR = rowCorners,
-                        smoothnessAsPercentTL = 60
-                    )
-                )
+                .clip(rowShape)
                 .background(Color.Transparent),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
             verticalAlignment = Alignment.CenterVertically
@@ -82,6 +76,8 @@ fun BottomToggleRow(
                 activeContentColor = onActiveColorMain,
                 inactiveColor = inactiveColor,
                 inactiveContentColor = inactiveContentColor,
+                borderBrush = activeBorderBrush,
+                inactiveBorderBrush = inactiveBorderBrush,
                 onClick = onShuffleToggle,
                 iconId = R.drawable.rounded_shuffle_24,
                 contentDesc = "Shuffle"
@@ -100,6 +96,8 @@ fun BottomToggleRow(
                 activeContentColor = onActiveColorSecondary,
                 inactiveColor = inactiveColor,
                 inactiveContentColor = inactiveContentColor,
+                borderBrush = activeBorderBrush,
+                inactiveBorderBrush = inactiveBorderBrush,
                 onClick = onRepeatToggle,
                 iconId = repeatIcon,
                 contentDesc = "Repeat"
@@ -112,6 +110,8 @@ fun BottomToggleRow(
                 activeContentColor = onActiveColorTertiary,
                 inactiveColor = inactiveColor,
                 inactiveContentColor = inactiveContentColor,
+                borderBrush = activeBorderBrush,
+                inactiveBorderBrush = inactiveBorderBrush,
                 onClick = onFavoriteToggle,
                 iconId = if (isFavorite) R.drawable.round_favorite_24 else R.drawable.rounded_favorite_24,
                 contentDesc = "Favorite"

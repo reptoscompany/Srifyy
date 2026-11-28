@@ -141,25 +141,25 @@ class LocalPlaylistStore(context: Context) {
     private val mutable = MutableStateFlow(decodeLocalPlaylists(preferences.getString(KEY, null)))
     val playlists: StateFlow<List<LocalPlaylist>> = mutable.asStateFlow()
 
-    fun get(id: String): LocalPlaylist? = mutable.value.firstOrNull { it.id == id }
-    fun create(name: String, tracks: List<Music> = emptyList()): LocalPlaylist {
+    @Synchronized fun get(id: String): LocalPlaylist? = mutable.value.firstOrNull { it.id == id }
+    @Synchronized fun create(name: String, tracks: List<Music> = emptyList()): LocalPlaylist {
         val playlist = LocalPlaylist(LOCAL_PLAYLIST_PREFIX + UUID.randomUUID(), name.trim(), tracks)
         write(listOf(playlist) + mutable.value)
         return playlist
     }
-    fun rename(id: String, name: String) = change(id) { it.copy(name = name.trim()) }
+    @Synchronized fun rename(id: String, name: String) = change(id) { it.copy(name = name.trim()) }
     /** A picture chosen by the user, copied into the app's files; null goes back to the track covers. */
-    fun setCover(id: String, cover: String?) = change(id) { it.copy(cover = cover) }
-    fun delete(id: String) = write(mutable.value.filterNot { it.id == id })
-    fun add(id: String, tracks: List<Music>) = change(id) { it.copy(tracks = it.tracks + tracks) }
-    fun removeAt(id: String, index: Int) = change(id) { playlist ->
+    @Synchronized fun setCover(id: String, cover: String?) = change(id) { it.copy(cover = cover) }
+    @Synchronized fun delete(id: String) = write(mutable.value.filterNot { it.id == id })
+    @Synchronized fun add(id: String, tracks: List<Music>) = change(id) { it.copy(tracks = it.tracks + tracks) }
+    @Synchronized fun removeAt(id: String, index: Int) = change(id) { playlist ->
         playlist.copy(tracks = playlist.tracks.filterIndexed { position, _ -> position != index })
     }
-    fun move(id: String, from: Int, to: Int) = change(id) { playlist ->
+    @Synchronized fun move(id: String, from: Int, to: Int) = change(id) { playlist ->
         if (from !in playlist.tracks.indices || to !in playlist.tracks.indices) playlist
         else playlist.copy(tracks = playlist.tracks.toMutableList().apply { add(to, removeAt(from)) })
     }
-    fun replaceAll(items: List<LocalPlaylist>) = write(items)
+    @Synchronized fun replaceAll(items: List<LocalPlaylist>) = write(items)
 
     private fun change(id: String, update: (LocalPlaylist) -> LocalPlaylist) =
         write(mutable.value.map { if (it.id == id) update(it) else it })

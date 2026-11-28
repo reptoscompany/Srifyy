@@ -42,6 +42,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.lerp as lerpColor
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Dp
@@ -49,12 +50,20 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.lerp as lerpDp
 import coil.size.Size
 import fr.spotifeur.data.model.Song
+import fr.spotifeur.utils.formatDuration
 import fr.spotifeur.presentation.components.AutoScrollingText
 import fr.spotifeur.presentation.components.ShimmerBox
 import androidx.compose.ui.res.stringResource
 import fr.spotifeur.R
 import fr.spotifeur.presentation.components.SmartImage
 import fr.spotifeur.presentation.components.TrackDownloadIndicator
+import fr.spotifeur.ui.glass.GlassMotionSpecs
+import fr.spotifeur.ui.glass.GlassMotionSprings
+import fr.spotifeur.ui.glass.GlassShimmerBox
+import fr.spotifeur.ui.glass.GlassSurface
+import fr.spotifeur.ui.glass.GlassTier
+import fr.spotifeur.ui.glass.GlassTokens
+import fr.spotifeur.ui.glass.LocalGlassMotion
 
 /** Resolves the audio quality to show on a row; returns null while the setting is off. */
 val LocalTrackQuality = androidx.compose.runtime.staticCompositionLocalOf<(Song) -> String?> { { null } }
@@ -108,6 +117,9 @@ fun EnhancedSongListItem(
     swipeEnabled: Boolean = true,
     /** Replaces the artist line, such as a play count on an artist page. */
     supportingText: String? = null,
+    trackNumber: Int? = null,
+    showDuration: Boolean = false,
+    useGlass: Boolean = false,
     onLongPress: (() -> Unit)? = null,
     onMoreOptionsClick: (Song) -> Unit,
     onClick: () -> Unit
@@ -117,6 +129,7 @@ fun EnhancedSongListItem(
     val albumArtSize = if (compact && albumArtSize == 50.dp) 38.dp else albumArtSize
     val rowPadding = if (compact) 6.dp else 12.dp
     val albumArtTargetSizePx = with(LocalDensity.current) { albumArtSize.roundToPx() }
+    val motion = LocalGlassMotion.current
     val isHighlighted = isCurrentSong && !isLoading
     val transition = updateTransition(
         targetState = EnhancedSongAnimationTarget(
@@ -129,24 +142,19 @@ fun EnhancedSongListItem(
     // Share one transition across the item and derive the visual properties from a
     // couple of progress values instead of animating each color/radius independently.
     val highlightProgress by transition.animateFloat(
-        transitionSpec = { tween(durationMillis = 400) },
+        transitionSpec = { motion.spec(GlassMotionSpecs.StandardFloat) },
         label = "highlightProgress"
     ) { state ->
         if (state.isHighlighted) 1f else 0f
     }
     val selectionVisualProgress by transition.animateFloat(
-        transitionSpec = { tween(durationMillis = 250) },
+        transitionSpec = { motion.spec(GlassMotionSpecs.FastFloat) },
         label = "selectionVisualProgress"
     ) { state ->
         if (state.isSelected) 1f else 0f
     }
     val selectionScaleProgress by transition.animateFloat(
-        transitionSpec = {
-            spring(
-                dampingRatio = Spring.DampingRatioMediumBouncy,
-                stiffness = Spring.StiffnessLow
-            )
-        },
+        transitionSpec = { motion.spec(GlassMotionSprings.snappy()) },
         label = "selectionScaleProgress"
     ) { state ->
         if (state.isSelected) 1f else 0f
@@ -170,86 +178,182 @@ fun EnhancedSongListItem(
     }
 
     val colors = MaterialTheme.colorScheme
-    val baseContainerColor = containerColorOverride ?: colors.surfaceContainerLow
+    val baseContainerColor = containerColorOverride ?: if (useGlass) GlassTokens.FillSubtle else colors.surfaceContainerLow
     // The playing row is the accent itself, light on a dark page and dark on a light one.
-    val playbackContainerColor = lerpColor(baseContainerColor, colors.primary, highlightProgress)
-    val containerColor = lerpColor(playbackContainerColor, colors.secondaryContainer, selectionVisualProgress)
+    val playbackContainerColor = lerpColor(
+        baseContainerColor,
+        if (useGlass) GlassTokens.FillAccent else colors.primary,
+        highlightProgress
+    )
+    val containerColor = lerpColor(
+        playbackContainerColor,
+        if (useGlass) GlassTokens.FillElevated else colors.secondaryContainer,
+        selectionVisualProgress
+    )
 
-    val baseContentColor = colors.onSurface
-    val playbackContentColor = lerpColor(baseContentColor, colors.onPrimary, highlightProgress)
-    val contentColor = lerpColor(playbackContentColor, colors.onSecondaryContainer, selectionVisualProgress)
+    val baseContentColor = if (useGlass) GlassTokens.TextPrimary else colors.onSurface
+    val playbackContentColor = lerpColor(
+        baseContentColor,
+        if (useGlass) GlassTokens.TextPrimary else colors.onPrimary,
+        highlightProgress
+    )
+    val contentColor = lerpColor(
+        playbackContentColor,
+        if (useGlass) GlassTokens.TextPrimary else colors.onSecondaryContainer,
+        selectionVisualProgress
+    )
 
-    val selectionBorderColor = lerpColor(colors.primary.copy(alpha = 0f), colors.primary, selectionVisualProgress)
-    val mvContainerColor = lerpColor(colors.onSurface, colors.primary, highlightProgress)
-    val mvContentColor = lerpColor(colors.surfaceContainerHigh, colors.onPrimary, highlightProgress)
+    val selectionBorderColor = lerpColor(
+        if (useGlass) GlassTokens.VioletPrimary.copy(alpha = 0f) else colors.primary.copy(alpha = 0f),
+        if (useGlass) GlassTokens.VioletPrimary else colors.primary,
+        selectionVisualProgress
+    )
+    val mvContainerColor = lerpColor(
+        if (useGlass) GlassTokens.TextPrimary else colors.onSurface,
+        if (useGlass) GlassTokens.TextPrimary else colors.primary,
+        highlightProgress
+    )
+    val mvContentColor = lerpColor(
+        if (useGlass) GlassTokens.FillPill else colors.surfaceContainerHigh,
+        if (useGlass) GlassTokens.VioletPrimary.copy(alpha = 0.28f) else colors.onPrimary,
+        highlightProgress
+    )
     val selectionOverlayColor = lerpColor(
         Color.Transparent,
-        colors.primary.copy(alpha = 0.7f),
+        (if (useGlass) GlassTokens.VioletPrimary else colors.primary).copy(alpha = 0.7f),
         selectionVisualProgress
     )
     val selectionOverlayContentColor = lerpColor(
         Color.Transparent,
-        colors.onPrimary,
+        if (useGlass) GlassTokens.TextOnAccent else colors.onPrimary,
         selectionVisualProgress
     )
     val showSelectionDecoration = selectionVisualProgress > 0.001f
 
     if (isLoading) {
         // Shimmer Placeholder Layout
-        Surface(
-            modifier = modifier
-                .fillMaxWidth()
-                .clip(surfaceShape),
-            shape = surfaceShape,
-            color = containerColorOverride ?: colors.surfaceContainerLow,
-        ) {
+        val shimmerSurface: @Composable (@Composable () -> Unit) -> Unit = { innerContent ->
+            if (useGlass) {
+                GlassSurface(
+                    modifier = modifier
+                        .fillMaxWidth()
+                        .clip(surfaceShape),
+                    shape = surfaceShape,
+                    tier = GlassTier.Subtle,
+                    includeSheen = false,
+                ) { innerContent() }
+            } else {
+                Surface(
+                    modifier = modifier
+                        .fillMaxWidth()
+                        .clip(surfaceShape),
+                    shape = surfaceShape,
+                    color = containerColorOverride ?: colors.surfaceContainerLow,
+                ) { innerContent() }
+            }
+        }
+        shimmerSurface {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(horizontal = 13.dp, vertical = rowPadding),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                if(showAlbumArt) {
-                    ShimmerBox(
-                        modifier = Modifier
-                            .size(albumArtSize)
-                            .clip(CircleShape)
+                if (trackNumber != null) {
+                    Text(
+                        text = trackNumber.toString(),
+                        style = MaterialTheme.typography.labelLarge.copy(
+                            fontWeight = FontWeight.SemiBold,
+                            fontFeatureSettings = "tnum",
+                        ),
+                        color = if (isHighlighted) {
+                            if (useGlass) GlassTokens.VioletHighlight else contentColor
+                        } else {
+                            if (useGlass) GlassTokens.TextSecondary else contentColor.copy(alpha = 0.65f)
+                        },
+                        textAlign = TextAlign.Center,
+                        modifier = Modifier.width(if (compact) 24.dp else 28.dp),
                     )
+                    Spacer(modifier = Modifier.width(if (compact) 8.dp else 10.dp))
+                }
+                if (showAlbumArt) {
+                    if (useGlass) {
+                        GlassShimmerBox(
+                            modifier = Modifier.size(albumArtSize),
+                            shape = CircleShape,
+                        )
+                    } else {
+                        ShimmerBox(
+                            modifier = Modifier
+                                .size(albumArtSize)
+                                .clip(CircleShape)
+                        )
+                    }
                     Spacer(modifier = Modifier.width(12.dp))
                 }
-                
+
                 Column(
                     modifier = Modifier
                         .weight(1f)
-                        .padding(start = if(showAlbumArt) 0.dp else 4.dp)
+                        .padding(start = if (showAlbumArt) 0.dp else 4.dp)
                 ) {
-                    ShimmerBox(
-                        modifier = Modifier
-                            .fillMaxWidth(0.7f)
-                            .height(20.dp)
-                            .clip(RoundedCornerShape(4.dp))
-                    )
-                    Spacer(modifier = Modifier.height(4.dp))
-                    ShimmerBox(
-                        modifier = Modifier
-                            .fillMaxWidth(0.5f)
-                            .height(16.dp)
-                            .clip(RoundedCornerShape(4.dp))
-                    )
-                    Spacer(modifier = Modifier.height(2.dp))
-                    ShimmerBox(
-                        modifier = Modifier
-                            .fillMaxWidth(0.3f)
-                            .height(16.dp)
-                            .clip(RoundedCornerShape(4.dp))
-                    )
+                    if (useGlass) {
+                        GlassShimmerBox(
+                            modifier = Modifier
+                                .fillMaxWidth(0.7f)
+                                .height(20.dp),
+                            shape = RoundedCornerShape(4.dp),
+                        )
+                        Spacer(modifier = Modifier.height(4.dp))
+                        GlassShimmerBox(
+                            modifier = Modifier
+                                .fillMaxWidth(0.5f)
+                                .height(16.dp),
+                            shape = RoundedCornerShape(4.dp),
+                        )
+                        Spacer(modifier = Modifier.height(2.dp))
+                        GlassShimmerBox(
+                            modifier = Modifier
+                                .fillMaxWidth(0.3f)
+                                .height(16.dp),
+                            shape = RoundedCornerShape(4.dp),
+                        )
+                    } else {
+                        ShimmerBox(
+                            modifier = Modifier
+                                .fillMaxWidth(0.7f)
+                                .height(20.dp)
+                                .clip(RoundedCornerShape(4.dp))
+                        )
+                        Spacer(modifier = Modifier.height(4.dp))
+                        ShimmerBox(
+                            modifier = Modifier
+                                .fillMaxWidth(0.5f)
+                                .height(16.dp)
+                                .clip(RoundedCornerShape(4.dp))
+                        )
+                        Spacer(modifier = Modifier.height(2.dp))
+                        ShimmerBox(
+                            modifier = Modifier
+                                .fillMaxWidth(0.3f)
+                                .height(16.dp)
+                                .clip(RoundedCornerShape(4.dp))
+                        )
+                    }
                 }
                 Spacer(modifier = Modifier.width(12.dp))
-                ShimmerBox(
-                    modifier = Modifier
-                        .size(36.dp)
-                        .clip(CircleShape)
-                )
+                if (useGlass) {
+                    GlassShimmerBox(
+                        modifier = Modifier.size(36.dp),
+                        shape = CircleShape,
+                    )
+                } else {
+                    ShimmerBox(
+                        modifier = Modifier
+                            .size(36.dp)
+                            .clip(CircleShape)
+                    )
+                }
             }
         }
     } else {
@@ -266,6 +370,12 @@ fun EnhancedSongListItem(
                         Modifier.border(
                             width = selectionBorderWidth,
                             color = selectionBorderColor,
+                            shape = surfaceShape
+                        )
+                    } else if (useGlass) {
+                        Modifier.border(
+                            width = if (isHighlighted) 1.25.dp else 0.75.dp,
+                            brush = if (isHighlighted) GlassTokens.VioletBorderBrush else GlassTokens.SubtleBorderBrush,
                             shape = surfaceShape
                         )
                     } else {
@@ -289,6 +399,7 @@ fun EnhancedSongListItem(
                 },
             shape = surfaceShape,
             color = containerColor,
+            contentColor = contentColor,
         ) {
             Row(
                 modifier = Modifier
@@ -296,11 +407,31 @@ fun EnhancedSongListItem(
                     .padding(horizontal = 13.dp, vertical = rowPadding),
                 verticalAlignment = Alignment.CenterVertically
             ) {
+                if (trackNumber != null) {
+                    Text(
+                        text = trackNumber.toString(),
+                        style = MaterialTheme.typography.labelLarge.copy(
+                            fontWeight = FontWeight.SemiBold,
+                            fontFeatureSettings = "tnum",
+                        ),
+                        color = if (isHighlighted) {
+                            if (useGlass) GlassTokens.VioletHighlight else contentColor
+                        } else {
+                            if (useGlass) GlassTokens.TextSecondary else contentColor.copy(alpha = 0.65f)
+                        },
+                        textAlign = TextAlign.Center,
+                        modifier = Modifier.width(if (compact) 24.dp else 28.dp),
+                    )
+                    Spacer(modifier = Modifier.width(if (compact) 8.dp else 10.dp))
+                }
                 if (showAlbumArt) {
                     Box(
                         modifier = Modifier
                             .size(albumArtSize)
-                            .background(MaterialTheme.colorScheme.surfaceVariant, CircleShape)
+                            .background(
+                                if (useGlass) GlassTokens.CharcoalSurface else MaterialTheme.colorScheme.surfaceVariant,
+                                albumShape
+                            )
                     ) {
                         SmartImage(
                             model = song.albumArtUriString,
@@ -351,8 +482,11 @@ fun EnhancedSongListItem(
                     if (isHighlighted && !isSelectionMode) {
                         AutoScrollingText(
                             text = song.title,
-                            style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.SemiBold),
-                            gradientEdgeColor = containerColor,
+                            style = MaterialTheme.typography.bodyLarge.copy(
+                                fontWeight = FontWeight.SemiBold,
+                                color = contentColor
+                            ),
+                            gradientEdgeColor = if (useGlass) GlassTokens.CharcoalDeep else containerColor,
                         )
 
                     } else {
@@ -367,14 +501,15 @@ fun EnhancedSongListItem(
                     }
                     Spacer(modifier = Modifier.height(if (compact) 1.dp else 4.dp))
                     Row(verticalAlignment = Alignment.CenterVertically) {
+                        val secondaryTextColor = if (useGlass) GlassTokens.TextSecondary else contentColor.copy(alpha = 0.7f)
                         if (showSourceBadge && fr.spotifeur.presentation.components.LocalSourceBadges.current) {
-                            fr.spotifeur.presentation.components.SourceBadge(song.source, Modifier.padding(end = 6.dp), contentColor.copy(alpha = 0.7f))
+                            fr.spotifeur.presentation.components.SourceBadge(song.source, Modifier.padding(end = 6.dp), secondaryTextColor)
                         }
-                        TrackDownloadIndicator(song.id, song.title)
+                        TrackDownloadIndicator(song.id, song.title, useGlass = useGlass)
                         Text(
                             text = supportingText ?: LocalTrackQuality.current(song)?.let { "${song.displayArtist} · $it" } ?: song.displayArtist,
                             style = if (compact) MaterialTheme.typography.bodySmall else MaterialTheme.typography.bodyMedium,
-                            color = contentColor.copy(alpha = 0.7f),
+                            color = secondaryTextColor,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
@@ -383,19 +518,29 @@ fun EnhancedSongListItem(
                 
                 val showPlayingIndicator = isCurrentSong && !isSelectionMode
                 val showTrailingAction = showMoreOptionsButton && !isSelectionMode
+                val durationLabel = if (showDuration && song.duration > 0L) formatDuration(song.duration) else null
 
                 if (showPlayingIndicator) {
                      PlayingEqIcon(
                          modifier = Modifier
                              .padding(start = 8.dp)
                              .size(width = 18.dp, height = 16.dp),
-                         color = contentColor,
+                         color = if (useGlass) GlassTokens.VioletHighlight else contentColor,
                          isPlaying = isPlaying
                      )
                 }
 
-                if (showPlayingIndicator || showTrailingAction) {
-                    Spacer(modifier = Modifier.width(12.dp))
+                if (durationLabel != null) {
+                    Text(
+                        text = durationLabel,
+                        style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"),
+                        color = if (useGlass) GlassTokens.TextSecondary else contentColor.copy(alpha = 0.68f),
+                        modifier = Modifier.padding(start = 8.dp),
+                    )
+                }
+
+                if (showPlayingIndicator || showTrailingAction || durationLabel != null) {
+                    Spacer(modifier = Modifier.width(10.dp))
                 }
 
                 if (showTrailingAction) {

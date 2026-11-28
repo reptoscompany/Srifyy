@@ -1,10 +1,8 @@
 package fr.spotifeur.presentation.components
 
-import androidx.compose.animation.core.FastOutSlowInEasing
-import androidx.compose.animation.core.Spring
-import androidx.compose.animation.core.spring
-import androidx.compose.animation.core.tween
 import androidx.compose.runtime.*
+import fr.spotifeur.ui.glass.GlassMotionSprings
+import fr.spotifeur.ui.glass.LocalGlassMotion
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.DragInteraction
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -67,16 +65,9 @@ fun AlbumCarouselSection(
         pageCount = { queue.size }
     )
 
-    // Snappy, critically-damped (no-overshoot) spring for programmatic skip scrolls.
-    // The previous MotionScheme.expressive().defaultSpatialSpec was a slow, bouncy spring whose
-    // long settle tail produced many frames of per-item measure/clip work, reading as "laggy".
-    // A no-bounce spring snaps in and settles fast, matching the native feel of the open/close
-    // animation while cutting the number of expensive carousel frames.
-    val carouselAnimationSpec = remember {
-        spring<Float>(
-            dampingRatio = Spring.DampingRatioNoBouncy,
-            stiffness = Spring.StiffnessMediumLow
-        )
+    val motion = LocalGlassMotion.current
+    val carouselAnimationSpec = remember(motion) {
+        motion.spec(GlassMotionSprings.smooth<Float>())
     }
 
     // Calculate target size based on quality

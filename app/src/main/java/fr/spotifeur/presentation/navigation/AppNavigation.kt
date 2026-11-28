@@ -1,16 +1,8 @@
 package fr.spotifeur.presentation.navigation
 
-import androidx.compose.animation.EnterTransition
-import androidx.compose.animation.ExitTransition
-import androidx.compose.animation.core.CubicBezierEasing
-import androidx.compose.animation.core.tween
-import androidx.compose.ui.unit.IntOffset
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.slideInHorizontally
-import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.navigation.NavHostController
 import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
@@ -20,14 +12,24 @@ import fr.spotifeur.SpotifeurModel
 import fr.spotifeur.data.preferences.AppSettings
 import fr.spotifeur.presentation.screens.AlbumDetailScreen
 import fr.spotifeur.presentation.screens.ArtistDetailScreen
+import fr.spotifeur.presentation.screens.ConvertScreen
+import fr.spotifeur.presentation.screens.EqualizerScreen
+import fr.spotifeur.presentation.screens.GoogleSignInScreen
+import fr.spotifeur.presentation.screens.HistoryScreen
 import fr.spotifeur.presentation.screens.HomeScreen
 import fr.spotifeur.presentation.screens.LibraryScreen
 import fr.spotifeur.presentation.screens.PlaylistDetailScreen
 import fr.spotifeur.presentation.screens.SearchScreen
-import fr.spotifeur.presentation.screens.EqualizerScreen
 import fr.spotifeur.presentation.screens.SettingsCategoryScreen
 import fr.spotifeur.presentation.screens.SettingsScreen
+import fr.spotifeur.ui.glass.LocalGlassMotion
 import java.net.URLDecoder
+
+internal fun isTopLevelTabSwitch(fromRoute: String?, toRoute: String?): Boolean {
+    val fromIndex = mainRootRouteIndex(fromRoute) ?: return false
+    val toIndex = mainRootRouteIndex(toRoute) ?: return false
+    return fromIndex != toIndex
+}
 
 @Composable
 fun AppNavigation(
@@ -37,7 +39,16 @@ fun AppNavigation(
     onSearchBarActiveChange: (Boolean) -> Unit,
 ) {
     // The tab chosen in the settings applies at the next start, not while navigating.
-    val defaultTab = androidx.compose.runtime.remember { model.ui.settings.value.defaultTab }
+    val defaultTab = remember { model.ui.settings.value.defaultTab }
+    val motion = LocalGlassMotion.current
+
+    val forwardEnter = remember(motion) { glassForwardEnter(motion) }
+    val forwardExit = remember(motion) { glassForwardExit(motion) }
+    val backEnter = remember(motion) { glassBackEnter(motion) }
+    val backExit = remember(motion) { glassBackExit(motion) }
+    val tabEnter = remember(motion) { glassTabEnter(motion) }
+    val tabExit = remember(motion) { glassTabExit(motion) }
+
     NavHost(
         navController = navController,
         startDestination = when (defaultTab) {
@@ -45,41 +56,65 @@ fun AppNavigation(
             AppSettings.TAB_LIBRARY -> Screen.Library.route
             else -> Screen.Home.route
         },
-        enterTransition = { aospSharedAxisEnter() },
-        exitTransition = { aospSharedAxisExit() },
-        popEnterTransition = { aospSharedAxisPopEnter() },
-        popExitTransition = { aospSharedAxisPopExit() },
+        enterTransition = { forwardEnter },
+        exitTransition = { forwardExit },
+        popEnterTransition = { backEnter },
+        popExitTransition = { backExit },
     ) {
         composable(
             Screen.Home.route,
-            enterTransition = { mainRootEnterTransition(initialState.destination.route, targetState.destination.route, aospSharedAxisEnter()) },
-            exitTransition = { mainRootExitTransition(initialState.destination.route, targetState.destination.route, aospSharedAxisExit()) },
-            popEnterTransition = { mainRootEnterTransition(initialState.destination.route, targetState.destination.route, aospSharedAxisPopEnter()) },
-            popExitTransition = { mainRootExitTransition(initialState.destination.route, targetState.destination.route, aospSharedAxisPopExit()) },
+            enterTransition = {
+                if (isTopLevelTabSwitch(initialState.destination.route, targetState.destination.route)) tabEnter else forwardEnter
+            },
+            exitTransition = {
+                if (isTopLevelTabSwitch(initialState.destination.route, targetState.destination.route)) tabExit else forwardExit
+            },
+            popEnterTransition = {
+                if (isTopLevelTabSwitch(initialState.destination.route, targetState.destination.route)) tabEnter else backEnter
+            },
+            popExitTransition = {
+                if (isTopLevelTabSwitch(initialState.destination.route, targetState.destination.route)) tabExit else backExit
+            },
         ) { HomeScreen(model, navController, paddingValues) }
         composable(
             Screen.Search.route,
-            enterTransition = { mainRootEnterTransition(initialState.destination.route, targetState.destination.route, aospSharedAxisEnter()) },
-            exitTransition = { mainRootExitTransition(initialState.destination.route, targetState.destination.route, aospSharedAxisExit()) },
-            popEnterTransition = { mainRootEnterTransition(initialState.destination.route, targetState.destination.route, aospSharedAxisPopEnter()) },
-            popExitTransition = { mainRootExitTransition(initialState.destination.route, targetState.destination.route, aospSharedAxisPopExit()) },
+            enterTransition = {
+                if (isTopLevelTabSwitch(initialState.destination.route, targetState.destination.route)) tabEnter else forwardEnter
+            },
+            exitTransition = {
+                if (isTopLevelTabSwitch(initialState.destination.route, targetState.destination.route)) tabExit else forwardExit
+            },
+            popEnterTransition = {
+                if (isTopLevelTabSwitch(initialState.destination.route, targetState.destination.route)) tabEnter else backEnter
+            },
+            popExitTransition = {
+                if (isTopLevelTabSwitch(initialState.destination.route, targetState.destination.route)) tabExit else backExit
+            },
         ) { SearchScreen(model, navController, paddingValues, onSearchBarActiveChange) }
         composable(
             Screen.Library.route,
-            enterTransition = { mainRootEnterTransition(initialState.destination.route, targetState.destination.route, aospSharedAxisEnter()) },
-            exitTransition = { mainRootExitTransition(initialState.destination.route, targetState.destination.route, aospSharedAxisExit()) },
-            popEnterTransition = { mainRootEnterTransition(initialState.destination.route, targetState.destination.route, aospSharedAxisPopEnter()) },
-            popExitTransition = { mainRootExitTransition(initialState.destination.route, targetState.destination.route, aospSharedAxisPopExit()) },
+            enterTransition = {
+                if (isTopLevelTabSwitch(initialState.destination.route, targetState.destination.route)) tabEnter else forwardEnter
+            },
+            exitTransition = {
+                if (isTopLevelTabSwitch(initialState.destination.route, targetState.destination.route)) tabExit else forwardExit
+            },
+            popEnterTransition = {
+                if (isTopLevelTabSwitch(initialState.destination.route, targetState.destination.route)) tabEnter else backEnter
+            },
+            popExitTransition = {
+                if (isTopLevelTabSwitch(initialState.destination.route, targetState.destination.route)) tabExit else backExit
+            },
         ) { LibraryScreen(model, navController, paddingValues) }
         composable(Screen.Settings.route) { SettingsScreen(model, navController) }
-        composable(Screen.History.route) { fr.spotifeur.presentation.screens.HistoryScreen(model, navController) }
-        composable(Screen.GoogleSignIn.route) { fr.spotifeur.presentation.screens.GoogleSignInScreen(model, navController) }
+        composable(Screen.History.route) { HistoryScreen(model, navController) }
+        composable(Screen.GoogleSignIn.route) { GoogleSignInScreen(model, navController) }
         composable(
             Screen.Convert.route,
             arguments = listOf(navArgument("playlistId") { type = NavType.StringType }, navArgument("target") { type = NavType.StringType }),
         ) { entry ->
-            val id = URLDecoder.decode(entry.arguments?.getString("playlistId").orEmpty(), "UTF-8")
-            fr.spotifeur.presentation.screens.ConvertScreen(model, navController, id, entry.arguments?.getString("target").orEmpty())
+            val id = decodeRouteArg(entry.arguments?.getString("playlistId").orEmpty())
+            ConvertScreen(model, navController, id, entry.arguments?.getString("target").orEmpty())
         }
         composable(Screen.Equalizer.route) { EqualizerScreen(navController = navController, playerViewModel = model.ui) }
         composable(
@@ -90,7 +125,7 @@ fun AppNavigation(
             Screen.PlaylistDetail.route,
             arguments = listOf(navArgument("playlistId") { type = NavType.StringType }),
         ) { entry ->
-            val id = URLDecoder.decode(entry.arguments?.getString("playlistId").orEmpty(), "UTF-8")
+            val id = decodeRouteArg(entry.arguments?.getString("playlistId").orEmpty())
             PlaylistDetailScreen(model, navController, id)
         }
         composable(
@@ -104,69 +139,5 @@ fun AppNavigation(
     }
 }
 
-private enum class MainRootDirection {
-    FORWARD,
-    BACKWARD
-}
-
-// Base duration for bottom-nav switches at 1x — at 0.5x system scale = ~190 ms.
-private const val BOTTOM_NAV_TRANSITION_DURATION = 380
-
-// MD3 Expressive easing for bottom-nav switches
-private val BottomNavEasing = CubicBezierEasing(0.2f, 0f, 0f, 1f)
-
-private val MAIN_ROOT_TRANSITION_SPEC =
-    tween<IntOffset>(durationMillis = BOTTOM_NAV_TRANSITION_DURATION, easing = BottomNavEasing)
-
-private val MAIN_ROOT_FADE_SPEC =
-    tween<Float>(durationMillis = BOTTOM_NAV_TRANSITION_DURATION / 2, easing = BottomNavEasing)
-
-private fun mainRootDirection(
-    fromRoute: String?,
-    toRoute: String?
-): MainRootDirection? {
-    val fromIndex = mainRootRouteIndex(fromRoute) ?: return null
-    val toIndex = mainRootRouteIndex(toRoute) ?: return null
-    if (fromIndex == toIndex) return null
-    return if (toIndex > fromIndex) MainRootDirection.FORWARD else MainRootDirection.BACKWARD
-}
-
-private fun mainRootEnterTransition(
-    fromRoute: String?,
-    toRoute: String?,
-    fallback: EnterTransition
-): EnterTransition = when (mainRootDirection(fromRoute, toRoute)) {
-    MainRootDirection.FORWARD -> {
-        slideInHorizontally(
-            animationSpec = MAIN_ROOT_TRANSITION_SPEC,
-            initialOffsetX = { (it * 0.5f).toInt() }
-        ) + fadeIn(animationSpec = MAIN_ROOT_FADE_SPEC)
-    }
-    MainRootDirection.BACKWARD -> {
-        slideInHorizontally(
-            animationSpec = MAIN_ROOT_TRANSITION_SPEC,
-            initialOffsetX = { -(it * 0.5f).toInt() }
-        ) + fadeIn(animationSpec = MAIN_ROOT_FADE_SPEC)
-    }
-    null -> fallback
-}
-
-private fun mainRootExitTransition(
-    fromRoute: String?,
-    toRoute: String?,
-    fallback: ExitTransition
-): ExitTransition = when (mainRootDirection(fromRoute, toRoute)) {
-    MainRootDirection.FORWARD -> {
-        slideOutHorizontally(
-            animationSpec = MAIN_ROOT_TRANSITION_SPEC,
-            targetOffsetX = { -(it * 0.5f).toInt() }
-        ) + fadeOut(animationSpec = MAIN_ROOT_FADE_SPEC)
-    }
-    MainRootDirection.BACKWARD -> {
-        slideOutHorizontally(
-            animationSpec = MAIN_ROOT_TRANSITION_SPEC,
-            targetOffsetX = { (it * 0.5f).toInt() }
-        ) + fadeOut(animationSpec = MAIN_ROOT_FADE_SPEC)
-    }
-    null -> fallback
-}
+internal fun decodeRouteArg(raw: String): String =
+    runCatching { URLDecoder.decode(raw, "UTF-8") }.getOrDefault(raw)

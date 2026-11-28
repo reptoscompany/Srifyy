@@ -1,11 +1,21 @@
 package fr.spotifeur.presentation.screens
 
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.border
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.DownloadForOffline
@@ -15,7 +25,6 @@ import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButtonDefaults
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.MenuDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -33,6 +42,12 @@ import fr.spotifeur.R
 import fr.spotifeur.data.preferences.DetailAction
 import fr.spotifeur.data.preferences.DetailPage
 import fr.spotifeur.presentation.viewmodel.PlayerViewModel
+import fr.spotifeur.ui.glass.GlassMotionSpecs
+import fr.spotifeur.ui.glass.GlassMotionSprings
+import fr.spotifeur.ui.glass.GlassShapes
+import fr.spotifeur.ui.glass.GlassTokens
+import fr.spotifeur.ui.glass.LocalGlassMotion
+import fr.spotifeur.ui.glass.glassPressScale
 
 /** One button a page can offer: in the bar when the layout shows it, in the ⋮ menu otherwise. */
 internal data class ActionSpec(
@@ -54,35 +69,104 @@ internal fun DetailActionBar(page: DetailPage, actions: List<ActionSpec>, ui: Pl
     val bar = ordered.filter { it.second }.map { it.first }
     val menu = ordered.filterNot { it.second }.map { it.first }
     var expanded by remember { mutableStateOf(false) }
+    val motion = LocalGlassMotion.current
     FlowRow(
         Modifier.fillMaxWidth().padding(bottom = 8.dp),
         horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         bar.forEach { spec ->
-            FilledTonalIconButton(
-                onClick = spec.onClick, enabled = spec.enabled,
-                colors = when {
-                    spec.selected -> IconButtonDefaults.filledTonalIconButtonColors(
-                        containerColor = MaterialTheme.colorScheme.primary, contentColor = MaterialTheme.colorScheme.onPrimary)
-                    spec.destructive -> IconButtonDefaults.filledTonalIconButtonColors(
-                        containerColor = MaterialTheme.colorScheme.errorContainer, contentColor = MaterialTheme.colorScheme.onErrorContainer)
-                    else -> IconButtonDefaults.filledTonalIconButtonColors()
+            val interaction = remember { MutableInteractionSource() }
+            val borderBrush = when {
+                spec.selected -> GlassTokens.VioletBorderBrush
+                spec.destructive -> GlassTokens.ErrorBorderBrush
+                else -> GlassTokens.SpecularBorderBrush
+            }
+            val containerColor by animateColorAsState(
+                targetValue = when {
+                    spec.selected -> GlassTokens.FillAccent
+                    spec.destructive -> GlassTokens.FillErrorFallback
+                    else -> GlassTokens.FillSubtle
                 },
-            ) { Icon(spec.icon, spec.label) }
+                animationSpec = motion.spec(GlassMotionSpecs.FastColor),
+                label = "detailActionContainer_${spec.action.name}",
+            )
+            val contentColor by animateColorAsState(
+                targetValue = when {
+                    spec.selected -> GlassTokens.VioletHighlight
+                    spec.destructive -> GlassTokens.TextError
+                    else -> GlassTokens.TextPrimary
+                },
+                animationSpec = motion.spec(GlassMotionSpecs.FastColor),
+                label = "detailActionContent_${spec.action.name}",
+            )
+            FilledTonalIconButton(
+                onClick = spec.onClick,
+                enabled = spec.enabled,
+                interactionSource = interaction,
+                modifier = Modifier
+                    .glassPressScale(interaction, enabled = spec.enabled)
+                    .border(
+                        width = if (spec.selected) 1.dp else 0.75.dp,
+                        brush = borderBrush,
+                        shape = CircleShape,
+                    ),
+                colors = IconButtonDefaults.filledTonalIconButtonColors(
+                    containerColor = containerColor,
+                    contentColor = contentColor,
+                    disabledContainerColor = GlassTokens.FillSubtle.copy(alpha = 0.45f),
+                    disabledContentColor = GlassTokens.TextMuted,
+                ),
+            ) {
+                AnimatedContent(
+                    targetState = spec.icon,
+                    transitionSpec = {
+                        (fadeIn(motion.spec(GlassMotionSpecs.VeryFastFloat)) +
+                            scaleIn(initialScale = 0.85f, animationSpec = motion.spec(GlassMotionSprings.snappy())))
+                            .togetherWith(
+                                fadeOut(motion.spec(GlassMotionSpecs.FastExitFloat)) +
+                                    scaleOut(targetScale = 0.85f, animationSpec = motion.spec(GlassMotionSpecs.FastExitFloat))
+                            )
+                    },
+                    label = "detailActionIcon_${spec.action.name}",
+                ) { targetIcon ->
+                    Icon(targetIcon, spec.label)
+                }
+            }
         }
         if (menu.isNotEmpty()) Box {
-            FilledTonalIconButton(onClick = { expanded = true }) {
+            val menuInteraction = remember { MutableInteractionSource() }
+            FilledTonalIconButton(
+                onClick = { expanded = true },
+                interactionSource = menuInteraction,
+                modifier = Modifier
+                    .glassPressScale(menuInteraction)
+                    .border(0.75.dp, GlassTokens.SpecularBorderBrush, CircleShape),
+                colors = IconButtonDefaults.filledTonalIconButtonColors(
+                    containerColor = GlassTokens.FillSubtle,
+                    contentColor = GlassTokens.TextPrimary,
+                ),
+            ) {
                 Icon(Icons.Rounded.MoreVert, stringResource(R.string.detail_more_actions))
             }
-            DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }, shape = RoundedCornerShape(20.dp)) {
+            DropdownMenu(
+                expanded = expanded,
+                onDismissRequest = { expanded = false },
+                shape = GlassShapes.md,
+                containerColor = GlassTokens.FillElevatedFallback,
+                border = BorderStroke(1.dp, GlassTokens.SpecularBorderBrush),
+            ) {
                 menu.forEach { spec ->
                     DropdownMenuItem(
                         text = { Text(spec.label) },
                         leadingIcon = { Icon(spec.icon, null) },
                         enabled = spec.enabled,
                         colors = if (spec.destructive) MenuDefaults.itemColors(
-                            textColor = MaterialTheme.colorScheme.error, leadingIconColor = MaterialTheme.colorScheme.error) else MenuDefaults.itemColors(),
+                            textColor = GlassTokens.TextError, leadingIconColor = GlassTokens.TextError
+                        ) else MenuDefaults.itemColors(
+                            textColor = GlassTokens.TextPrimary, leadingIconColor = GlassTokens.TextSecondary,
+                            disabledTextColor = GlassTokens.TextMuted, disabledLeadingIconColor = GlassTokens.TextMuted,
+                        ),
                         onClick = { expanded = false; spec.onClick() },
                     )
                 }

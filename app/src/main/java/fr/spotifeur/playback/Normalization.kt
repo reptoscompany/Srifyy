@@ -43,7 +43,8 @@ object TrackLoudness {
      * Linear factor for the output volume. Volume can only lower the signal: louder tracks are brought
      * down to the target, quieter ones keep their level instead of being raised with a limiter.
      */
-    fun linear(gainDb: Float?): Float = if (gainDb == null || gainDb >= 0f) 1f else 10f.pow(gainDb / 20f).coerceIn(0.05f, 1f)
+    fun linear(gainDb: Float?): Float =
+        if (gainDb == null || !gainDb.isFinite() || gainDb >= 0f) 1f else 10f.pow(gainDb / 20f).coerceIn(0.05f, 1f)
 }
 
 /**
@@ -57,18 +58,21 @@ internal class NormalizingAudioSink(sink: AudioSink) : ForwardingAudioSink(sink)
     private var applied = Float.NaN
 
     override fun setVolume(volume: Float) {
-        this.volume = volume
+        this.volume = if (volume.isFinite()) volume.coerceIn(0f, 1f) else 1f
         apply()
     }
 
     override fun handleBuffer(buffer: ByteBuffer, presentationTimeUs: Long, encodedAccessUnitCount: Int): Boolean {
-        if (factor != applied) apply()
+        val target = sanitizeFactor(factor)
+        if (target != applied) apply()
         return super.handleBuffer(buffer, presentationTimeUs, encodedAccessUnitCount)
     }
 
     private fun apply() {
-        val current = factor
+        val current = sanitizeFactor(factor)
         applied = current
-        super.setVolume(volume * current)
+        super.setVolume((volume * current).coerceIn(0f, 1f))
     }
+
+    private fun sanitizeFactor(value: Float): Float = if (value.isFinite()) value.coerceIn(0.05f, 1f) else 1f
 }

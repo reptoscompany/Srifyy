@@ -68,7 +68,12 @@ class SpotifeurPlaybackService : MediaSessionService() {
             override fun buildAudioSink(context: android.content.Context, enableFloatOutput: Boolean, enableAudioTrackPlaybackParams: Boolean): AudioSink =
                 NormalizingAudioSink(DefaultAudioSink.Builder(context).setEnableFloatOutput(enableFloatOutput)
                     .setEnableAudioTrackPlaybackParams(enableAudioTrackPlaybackParams)
-                    .apply { if (BuildConfig.BUILD_TYPE == "debug") setAudioProcessors(arrayOf(SignalProbe())) }.build())
+                    .setAudioProcessors(arrayOf(SignalProbe { silentMs ->
+                        fr.spotifeur.data.diagnostics.DiagnosticLog.record(
+                            "audio",
+                            "sustained decoded silence ${silentMs}ms native=${BuildConfig.NATIVE_RUNTIME}"
+                        )
+                    })).build())
                     .also { normalizingSink = it }
         }
         // Playlists have no length and stay out of both caches: the data source keeps those itself.
@@ -100,9 +105,35 @@ class SpotifeurPlaybackService : MediaSessionService() {
         player.addListener(object : androidx.media3.common.Player.Listener {
             override fun onAudioSessionIdChanged(audioSessionId: Int) = EqualizerRuntime.setAudioSessionId(audioSessionId)
             // The first track's loudness is only known once its manifest is read, hence READY too.
-            override fun onMediaItemTransition(mediaItem: androidx.media3.common.MediaItem?, reason: Int) = updateNormalization(player)
+            override fun onMediaItemTransition(mediaItem: androidx.media3.common.MediaItem?, reason: Int) {
+                updateNormalization(player)
+                if (shouldSyncServiceState(player)) syncServiceState(player, flush = false)
+            }
             override fun onPlaybackStateChanged(playbackState: Int) = updateNormalization(player)
+            override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) {
+                if (player.mediaItemCount > 0 && (player.playbackState != androidx.media3.common.Player.STATE_IDLE || playWhenReady)) {
+                    syncServiceState(player, flush = false)
+                }
+            }
+            override fun onPositionDiscontinuity(
+                oldPosition: androidx.media3.common.Player.PositionInfo,
+                newPosition: androidx.media3.common.Player.PositionInfo,
+                reason: Int,
+            ) {
+                if (shouldSyncServiceState(player)) syncServiceState(player, flush = false)
+            }
+            override fun onRepeatModeChanged(repeatMode: Int) {
+                if (player.mediaItemCount > 0) syncServiceState(player, flush = false)
+            }
         })
+        effectsScope.launch {
+            while (true) {
+                kotlinx.coroutines.delay(SERVICE_SAVE_INTERVAL_MS)
+                if (player.mediaItemCount > 0 && player.isPlaying) {
+                    syncServiceState(player, flush = false)
+                }
+            }
+        }
         effectsScope.launch {
             SettingsStore.get(this@SpotifeurPlaybackService).settings.map { it.audioNormalization }.distinctUntilChanged()
                 .collect { updateNormalization(player) }
@@ -125,13 +156,38 @@ class SpotifeurPlaybackService : MediaSessionService() {
         if (factor != sink.factor) android.util.Log.i("SpotifeurAudio", "normalization enabled=$enabled gain=${gain?.let { "%.1f".format(it) }}dB volume=${"%.2f".format(factor)}")
         sink.factor = factor
     }
+    private fun shouldSyncServiceState(player: androidx.media3.common.Player): Boolean =
+        player.mediaItemCount > 0 && (player.playbackState != androidx.media3.common.Player.STATE_IDLE || player.playWhenReady)
+
+    private fun syncServiceState(player: androidx.media3.common.Player, flush: Boolean) {
+        val count = player.mediaItemCount
+        if (count == 0) return
+        val window = (0 until count).map { idx ->
+            val item = player.getMediaItemAt(idx)
+            PersistedQueueItem(track = musicOf(item), queued = item.isQueued())
+        }
+        PlaybackStateStore.get(this).syncFromService(
+            liveWindow = window,
+            windowIndex = player.currentMediaItemIndex,
+            positionMs = player.currentPosition,
+            repeatMode = player.repeatMode,
+            flush = flush,
+        )
+    }
+
     override fun onGetSession(controllerInfo: MediaSession.ControllerInfo): MediaSession? = mediaSession
     override fun onTaskRemoved(rootIntent: Intent?) {
+        mediaSession?.player?.let { player ->
+            if (shouldSyncServiceState(player)) syncServiceState(player, flush = true)
+        }
         val keepPlaying = SettingsStore.get(this).settings.value.keepPlayingInBackground
         if (!keepPlaying) mediaSession?.player?.pause()
         if (!keepPlaying || mediaSession?.player?.playWhenReady != true) stopSelf()
     }
     override fun onDestroy() {
+        mediaSession?.player?.let { player ->
+            if (shouldSyncServiceState(player)) syncServiceState(player, flush = true)
+        }
         behavior?.close(); behavior = null
         preloader?.close(); preloader = null
         recovery?.close(); recovery = null
@@ -156,6 +212,7 @@ class SpotifeurPlaybackService : MediaSessionService() {
             return YouTubeChain(recent, kept)
         }
         private const val NEXT_TRACK_PRELOAD_US = 30_000_000L
+        private const val SERVICE_SAVE_INTERVAL_MS = 3_000L
         /** Instrumented tests only. */
         @Volatile internal var currentNativeAudio: NativeAudioProvider? = null
     }

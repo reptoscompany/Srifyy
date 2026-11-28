@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.getValue
@@ -37,6 +38,8 @@ import coil.size.Size // Import Coil's Size
 import coil.compose.SubcomposeAsyncImage
 import coil.compose.SubcomposeAsyncImageContent
 import fr.spotifeur.R
+import fr.spotifeur.ui.glass.GlassMotionDurations
+import fr.spotifeur.ui.glass.LocalGlassMotion
 
 val SmartImageCompactListTargetSize = Size(96, 96)
 val SmartImageListTargetSize = Size(128, 128)
@@ -63,6 +66,12 @@ fun SmartImage(
     onState: ((AsyncImagePainter.State) -> Unit)? = null
 ) {
     val context = LocalContext.current
+    val motion = LocalGlassMotion.current
+    val effectiveCrossfadeMillis = if (crossfadeDurationMillis > 0) {
+        motion.duration(GlassMotionDurations.Standard.coerceAtMost(crossfadeDurationMillis))
+    } else {
+        0
+    }
     val clippedModifier = modifier.clip(shape)
     val requestTargetSize = remember(targetSize) {
         safeAlbumArtTargetSize(targetSize)
@@ -95,7 +104,7 @@ fun SmartImage(
     val request = remember(
         context,
         model,
-        crossfadeDurationMillis,
+        effectiveCrossfadeMillis,
         useDiskCache,
         useMemoryCache,
         allowHardware,
@@ -108,7 +117,7 @@ fun SmartImage(
         } else {
             ImageRequest.Builder(context)
                 .data(model)
-                .crossfade(crossfadeDurationMillis)
+                .crossfade(effectiveCrossfadeMillis)
                 .diskCachePolicy(if (useDiskCache) CachePolicy.ENABLED else CachePolicy.DISABLED)
                 .memoryCachePolicy(if (useMemoryCache) CachePolicy.ENABLED else CachePolicy.DISABLED)
                 .allowHardware(allowHardware)
@@ -118,6 +127,7 @@ fun SmartImage(
     }
 
     if (onState != null || placeholderModel != null) {
+        var lastSuccessPainter by remember { mutableStateOf<Painter?>(null) }
         SubcomposeAsyncImage(
             model = request,
             contentDescription = contentDescription,
@@ -128,6 +138,9 @@ fun SmartImage(
         ) {
             val state = painter.state
             LaunchedEffect(state) {
+                if (state is AsyncImagePainter.State.Success) {
+                    lastSuccessPainter = state.painter
+                }
                 onState?.invoke(state)
             }
 
@@ -136,7 +149,10 @@ fun SmartImage(
                     SubcomposeAsyncImageContent()
                 }
                 is AsyncImagePainter.State.Loading -> {
-                    if (placeholderModel != null) {
+                    val cachedPainter = lastSuccessPainter
+                    if (cachedPainter != null) {
+                        SubcomposeAsyncImageContent(painter = cachedPainter)
+                    } else if (placeholderModel != null) {
                         AsyncImage(
                             model = placeholderModel,
                             contentDescription = null,
@@ -157,14 +173,19 @@ fun SmartImage(
                     }
                 }
                 else -> {
-                    Placeholder(
-                        modifier = Modifier.fillMaxSize(),
-                        drawableResId = if (state is AsyncImagePainter.State.Error) errorResId else placeholderResId,
-                        contentDescription = contentDescription,
-                        containerColor = placeHolderBackgroundColor,
-                        iconColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                        alpha = alpha
-                    )
+                    val cachedPainter = lastSuccessPainter
+                    if (state is AsyncImagePainter.State.Error && cachedPainter != null) {
+                        SubcomposeAsyncImageContent(painter = cachedPainter)
+                    } else {
+                        Placeholder(
+                            modifier = Modifier.fillMaxSize(),
+                            drawableResId = if (state is AsyncImagePainter.State.Error) errorResId else placeholderResId,
+                            contentDescription = contentDescription,
+                            containerColor = placeHolderBackgroundColor,
+                            iconColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                            alpha = alpha
+                        )
+                    }
                 }
             }
         }

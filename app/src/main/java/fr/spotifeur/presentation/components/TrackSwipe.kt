@@ -42,6 +42,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.foundation.layout.offset
 import fr.spotifeur.R
 import fr.spotifeur.data.model.Song
+import fr.spotifeur.ui.glass.GlassMotionSprings
+import fr.spotifeur.ui.glass.LocalGlassMotion
 import kotlinx.coroutines.launch
 import kotlin.math.abs
 import kotlin.math.roundToInt
@@ -124,7 +126,12 @@ fun SwipeActionBox(
     val currentAction by rememberUpdatedState(onAction)
     val shown = if (offset.value > 0) right else if (offset.value < 0) left else null
     val reached = abs(offset.value) >= threshold
-    val iconScale by animateFloatAsState(if (reached) 1.15f else 0.85f, spring(Spring.DampingRatioMediumBouncy), label = "swipeIcon")
+    val motion = LocalGlassMotion.current
+    val iconScale by animateFloatAsState(
+        targetValue = if (reached) 1.15f else 0.85f,
+        animationSpec = motion.spec(GlassMotionSprings.snappy()),
+        label = "swipeIcon",
+    )
     val colors = MaterialTheme.colorScheme
     val background = when {
         shown == null -> Color.Transparent
@@ -165,7 +172,7 @@ fun SwipeActionBox(
                         position > 0 -> right
                         else -> left
                     }
-                    scope.launch { offset.animateTo(0f, spring(Spring.DampingRatioLowBouncy, Spring.StiffnessMediumLow)) }
+                    scope.launch { offset.animateTo(0f, motion.spec(GlassMotionSprings.standard())) }
                     if (action != null) currentAction(action)
                 }
             }) { content() }

@@ -8,6 +8,7 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -36,16 +37,12 @@ import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.DragIndicator
 import androidx.compose.material.icons.rounded.Visibility
 import androidx.compose.material.icons.rounded.VisibilityOff
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CenterAlignedTopAppBar
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
-import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.MediumExtendedFloatingActionButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -71,6 +68,16 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import fr.spotifeur.R
 import fr.spotifeur.data.equalizer.EqualizerPreset
+import fr.spotifeur.ui.glass.GlassBackdrop
+import fr.spotifeur.ui.glass.GlassButton
+import fr.spotifeur.ui.glass.GlassCircleIconButton
+import fr.spotifeur.ui.glass.GlassDialog
+import fr.spotifeur.ui.glass.GlassMotionDurations
+import fr.spotifeur.ui.glass.GlassMotionEasing
+import fr.spotifeur.ui.glass.GlassMotionSpecs
+import fr.spotifeur.ui.glass.GlassTier
+import fr.spotifeur.ui.glass.GlassTokens
+import fr.spotifeur.ui.glass.LocalGlassMotion
 import fr.spotifeur.ui.theme.GoogleSansRounded
 import kotlinx.coroutines.launch
 import racra.compose.smooth_corner_rect_library.AbsoluteSmoothCornerShape
@@ -92,25 +99,39 @@ fun ReorderPresetsSheet(
     var showResetDialog by remember { mutableStateOf(false) }
 
     if (showResetDialog) {
-        AlertDialog(
+        GlassDialog(
             onDismissRequest = { showResetDialog = false },
-            title = { Text(stringResource(R.string.equalizer_reset_presets_title)) },
-            text = { Text(stringResource(R.string.equalizer_reset_presets_message)) },
+            title = stringResource(R.string.equalizer_reset_presets_title),
             confirmButton = {
-                TextButton(
+                GlassButton(
                     onClick = {
                         onReset()
                         showResetDialog = false
                         onDismiss()
-                    }
+                    },
+                    brush = GlassTokens.DestructiveButtonBrush,
+                    contentColor = GlassTokens.TextError,
                 ) {
                     Text(stringResource(R.string.common_reset), maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
             },
             dismissButton = {
-                TextButton(onClick = { showResetDialog = false }) { Text(stringResource(R.string.common_cancel), maxLines = 1, overflow = TextOverflow.Ellipsis) }
+                TextButton(onClick = { showResetDialog = false }) {
+                    Text(
+                        stringResource(R.string.common_cancel),
+                        color = GlassTokens.TextSecondary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
             }
-        )
+        ) {
+            Text(
+                text = stringResource(R.string.equalizer_reset_presets_message),
+                style = MaterialTheme.typography.bodyMedium,
+                color = GlassTokens.TextSecondary,
+            )
+        }
     }
     
     // Data class for preset items
@@ -151,7 +172,8 @@ fun ReorderPresetsSheet(
     }
 
     // Fullscreen dialog with animation
-    val transitionState = remember { MutableTransitionState(false) }
+    val motion = LocalGlassMotion.current
+    val transitionState = remember { MutableTransitionState(motion.reducedMotion && visible) }
     transitionState.targetState = visible
 
     if (transitionState.currentState || transitionState.targetState) {
@@ -164,19 +186,22 @@ fun ReorderPresetsSheet(
         ) {
         AnimatedVisibility(
             visibleState = transitionState,
-            enter = slideInVertically(initialOffsetY = { it / 6 }) + fadeIn(animationSpec = tween(220)),
-            exit = slideOutVertically(targetOffsetY = { it / 6 }) + fadeOut(animationSpec = tween(200)),
+            enter = slideInVertically(
+                initialOffsetY = { it / 6 },
+                animationSpec = motion.transitionTween(GlassMotionDurations.Standard, GlassMotionEasing.Decelerate),
+            ) + fadeIn(animationSpec = motion.spec(GlassMotionSpecs.FastFloat)),
+            exit = slideOutVertically(
+                targetOffsetY = { it / 6 },
+                animationSpec = motion.transitionTween(GlassMotionDurations.Fast, GlassMotionEasing.Accelerate),
+            ) + fadeOut(animationSpec = motion.spec(GlassMotionSpecs.FastExitFloat)),
             label = "manage_presets_dialog"
         ) {
-            Surface(
-                modifier = Modifier.fillMaxSize(),
-                color = MaterialTheme.colorScheme.surfaceContainerLow
-            ) {
+            GlassBackdrop(modifier = Modifier.fillMaxSize()) {
                 Scaffold(
                     topBar = {
                         CenterAlignedTopAppBar(
                             colors = TopAppBarDefaults.topAppBarColors(
-                                containerColor = MaterialTheme.colorScheme.surfaceContainerLow
+                                containerColor = Color.Transparent
                             ),
                             title = {
                                 Text(
@@ -184,38 +209,43 @@ fun ReorderPresetsSheet(
                                     fontFamily = GoogleSansRounded,
                                     style = MaterialTheme.typography.titleMedium.copy(
                                         fontSize = 22.sp,
-                                        textGeometricTransform = TextGeometricTransform(scaleX = 1.2f),
+                                        textGeometricTransform = TextGeometricTransform(scaleX = 1.08f),
                                     ),
-                                    color = MaterialTheme.colorScheme.onSurface,
+                                    color = GlassTokens.TextPrimary,
                                 )
                             },
                             navigationIcon = {
-                                FilledIconButton(
-                                    modifier = Modifier.padding(start = 6.dp),
+                                GlassCircleIconButton(
+                                    modifier = Modifier.padding(start = 8.dp),
                                     onClick = onDismiss,
-                                    colors = IconButtonDefaults.filledIconButtonColors(
-                                        containerColor = MaterialTheme.colorScheme.surfaceContainerLowest,
-                                        contentColor = MaterialTheme.colorScheme.onSurface
-                                    )
+                                    contentDescription = stringResource(R.string.common_close),
+                                    size = 40.dp,
+                                    tier = GlassTier.Subtle,
+                                    borderBrush = GlassTokens.SpecularBorderBrush,
+                                    contentColor = GlassTokens.TextPrimary,
                                 ) {
                                     Icon(
                                         imageVector = Icons.Rounded.Close,
-                                        contentDescription = stringResource(R.string.common_close)
+                                        contentDescription = null,
+                                        modifier = Modifier.size(20.dp),
                                     )
                                 }
                             },
                             actions = {
-                                FilledIconButton(
-                                    modifier = Modifier.padding(end = 6.dp),
+                                GlassCircleIconButton(
+                                    modifier = Modifier.padding(end = 8.dp),
                                     onClick = { showResetDialog = true },
-                                    colors = IconButtonDefaults.filledIconButtonColors(
-                                        containerColor = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.6f),
-                                        contentColor = MaterialTheme.colorScheme.error
-                                    )
+                                    contentDescription = stringResource(R.string.equalizer_cd_reset_presets_default),
+                                    size = 40.dp,
+                                    tier = GlassTier.Subtle,
+                                    containerColor = GlassTokens.FillErrorFallback,
+                                    borderBrush = GlassTokens.ErrorBorderBrush,
+                                    contentColor = GlassTokens.TextError,
                                 ) {
                                     Icon(
                                         painter = painterResource(R.drawable.outline_restart_alt_24),
-                                        contentDescription = stringResource(R.string.equalizer_cd_reset_presets_default)
+                                        contentDescription = null,
+                                        modifier = Modifier.size(20.dp),
                                     )
                                 }
                             }
@@ -223,7 +253,7 @@ fun ReorderPresetsSheet(
                     },
                     contentWindowInsets = WindowInsets.systemBars,
                     floatingActionButton = {
-                        MediumExtendedFloatingActionButton(
+                        GlassButton(
                             modifier = Modifier.padding(end = 12.dp),
                             onClick = {
                                 scope.launch {
@@ -232,22 +262,17 @@ fun ReorderPresetsSheet(
                                     onDismiss()
                                 }
                             },
-                            containerColor = MaterialTheme.colorScheme.primaryContainer,
-                            contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
-                            shape = CircleShape,
                         ) {
                             Icon(
                                 imageVector = Icons.Rounded.Check,
                                 contentDescription = stringResource(R.string.common_done),
-                                tint = MaterialTheme.colorScheme.onPrimaryContainer
                             )
-                            Spacer(modifier = Modifier.width(10.dp))
                             Text(text = stringResource(R.string.common_done))
                         }
                     },
-                    containerColor = MaterialTheme.colorScheme.surfaceContainerLow
+                    containerColor = Color.Transparent
                 ) { innerPadding ->
-                    Box() {
+                    Box {
                         Column(
                             modifier = Modifier
                                 .padding(innerPadding)
@@ -258,7 +283,7 @@ fun ReorderPresetsSheet(
                             Text(
                                 text = stringResource(R.string.equalizer_presets_drag_hint),
                                 style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                color = GlassTokens.TextSecondary,
                                 modifier = Modifier.padding(horizontal = 18.dp)
                             )
 
@@ -272,7 +297,7 @@ fun ReorderPresetsSheet(
                                     top = 8.dp,
                                     bottom = 100.dp
                                 ),
-                                verticalArrangement = Arrangement.spacedBy(6.dp)
+                                verticalArrangement = Arrangement.spacedBy(8.dp)
                             ) {
                                 items(localItems, key = { it.preset.name }) { item ->
                                     ReorderableItem(reorderableState, key = item.preset.name) { isDragging ->
@@ -290,18 +315,18 @@ fun ReorderPresetsSheet(
 
                                         val bgColor by animateColorAsState(
                                             targetValue = when {
-                                                isDragging -> MaterialTheme.colorScheme.surfaceContainerHighest
-                                                item.isPinned -> MaterialTheme.colorScheme.surfaceContainer
-                                                else -> MaterialTheme.colorScheme.surfaceContainerLowest
+                                                isDragging -> GlassTokens.FillElevatedFallback
+                                                item.isPinned -> GlassTokens.FillAccentFallback
+                                                else -> GlassTokens.FillSubtleFallback
                                             },
                                             label = "bgColor"
                                         )
 
                                         val contentColor by animateColorAsState(
                                             targetValue = if (item.isPinned)
-                                                MaterialTheme.colorScheme.onSurface
+                                                GlassTokens.TextPrimary
                                             else
-                                                MaterialTheme.colorScheme.onSurfaceVariant,
+                                                GlassTokens.TextSecondary,
                                             label = "contentColor"
                                         )
 
@@ -311,24 +336,27 @@ fun ReorderPresetsSheet(
                                                 .clip(itemShape)
                                                 .clickable { togglePin(item) },
                                             shadowElevation = elevation,
-                                            tonalElevation = if (item.isPinned) 1.dp else 0.dp,
                                             color = bgColor,
+                                            border = BorderStroke(
+                                                width = if (item.isPinned) 1.dp else 0.75.dp,
+                                                brush = if (isDragging) GlassTokens.SpotlightBorderBrush else if (item.isPinned) GlassTokens.VioletBorderBrush else GlassTokens.SubtleBorderBrush,
+                                            ),
                                             shape = itemShape
                                         ) {
                                             Row(
-                                                modifier = Modifier.padding(start = 12.dp, end = 8.dp, top = 14.dp, bottom = 14.dp),
+                                                modifier = Modifier.padding(start = 12.dp, end = 8.dp, top = 12.dp, bottom = 12.dp),
                                                 verticalAlignment = Alignment.CenterVertically
                                             ) {
                                                 // Drag Handle
                                                 Box(
                                                     modifier = Modifier
-                                                        .size(32.dp)
+                                                        .size(34.dp)
                                                         .clip(CircleShape)
                                                         .background(
                                                             if (item.isPinned)
-                                                                MaterialTheme.colorScheme.surfaceContainerHighest
+                                                                GlassTokens.FillAccentFallback
                                                             else
-                                                                MaterialTheme.colorScheme.surfaceContainerLow
+                                                                Color.White.copy(alpha = 0.08f)
                                                         ),
                                                     contentAlignment = Alignment.Center
                                                 ) {
@@ -337,9 +365,9 @@ fun ReorderPresetsSheet(
                                                         contentDescription = stringResource(R.string.equalizer_cd_reorder),
                                                         modifier = if (item.isPinned) Modifier.draggableHandle() else Modifier,
                                                         tint = if (item.isPinned)
-                                                            MaterialTheme.colorScheme.onSurfaceVariant
+                                                            GlassTokens.VioletHighlight
                                                         else
-                                                            MaterialTheme.colorScheme.outline.copy(alpha = 0.5f)
+                                                            GlassTokens.TextMuted
                                                     )
                                                 }
 
@@ -348,7 +376,7 @@ fun ReorderPresetsSheet(
                                                 Text(
                                                     text = item.preset.displayName,
                                                     style = MaterialTheme.typography.bodyLarge,
-                                                    fontWeight = if (item.isPinned) FontWeight.Medium else FontWeight.Normal,
+                                                    fontWeight = if (item.isPinned) FontWeight.SemiBold else FontWeight.Normal,
                                                     modifier = Modifier.weight(1f),
                                                     color = contentColor
                                                 )
@@ -368,9 +396,9 @@ fun ReorderPresetsSheet(
                                                             stringResource(R.string.equalizer_cd_hidden)
                                                         },
                                                         tint = if (item.isPinned)
-                                                            MaterialTheme.colorScheme.primary
+                                                            GlassTokens.VioletHighlight
                                                         else
-                                                            MaterialTheme.colorScheme.onSurfaceVariant
+                                                            GlassTokens.TextMuted
                                                     )
                                                 }
                                             }
@@ -389,7 +417,7 @@ fun ReorderPresetsSheet(
                                     brush = Brush.verticalGradient(
                                         listOf(
                                             Color.Transparent,
-                                            MaterialTheme.colorScheme.surfaceContainerLow
+                                            GlassTokens.CanvasObsidian
                                         )
                                     )
                                 )

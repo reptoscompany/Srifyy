@@ -4,6 +4,18 @@
 
 Nothing yet.
 
+## v1.7.0
+
+### Added
+
+- Native Google Sign-In powered by Android Credential Manager (`GetGoogleIdOption`) with Google ID token verification and Android Keystore-backed session persistence.
+- GitHub Releases in-app auto-updater targeting `reptoscompany/Srifyy` with SHA-256 checksum & package signature verification, release metadata (`srifyy-release.json`), mandatory/optional prompts, and **Settings → About SRIFYY**.
+- SRIFYY Liquid Glass UI overhaul and centralized `GlassMotion` animations across navigation, components, sheets, dialogs, and playback controls.
+
+### Fixed
+
+- Playlist creation stability and playback silence regressions.
+
 ## v1.6.0
 
 ### Added

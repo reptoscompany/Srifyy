@@ -3,109 +3,85 @@ package fr.spotifeur.presentation.screens
 import fr.spotifeur.presentation.utils.LocalAppHapticsConfig
 import fr.spotifeur.presentation.utils.performAppCompatHapticFeedback
 import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.core.tween
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
 import androidx.compose.animation.togetherWith
-import androidx.compose.foundation.horizontalScroll
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.layout.wrapContentWidth
-import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.DeleteForever
-import androidx.compose.material.icons.outlined.Refresh
-import androidx.compose.material.icons.outlined.Sync
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.rounded.Check
-import androidx.compose.material.icons.rounded.CheckCircle
-import androidx.compose.material.icons.rounded.Clear
 import androidx.compose.material.icons.rounded.Close
-import androidx.compose.material.icons.rounded.Search
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilledIconButton
-import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.IconButtonDefaults
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Slider
-import androidx.compose.material3.Surface
+import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalView
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.res.vectorResource
-import androidx.compose.ui.unit.sp
 import androidx.core.view.HapticFeedbackConstantsCompat
 import fr.spotifeur.R
-import fr.spotifeur.data.model.Song
-import fr.spotifeur.data.model.Album
-import fr.spotifeur.data.model.Artist
-import fr.spotifeur.data.model.Playlist
-import fr.spotifeur.ui.theme.GoogleSansRounded
-import fr.spotifeur.ui.theme.LocalSpotifeurDarkTheme
-import fr.spotifeur.presentation.viewmodel.ColorSchemePair
-import fr.spotifeur.presentation.viewmodel.PlayerViewModel
-import fr.spotifeur.presentation.components.SmartImage
-import fr.spotifeur.presentation.components.ShimmerBox
-import fr.spotifeur.presentation.components.AutoScrollingTextOnDemand
-import fr.spotifeur.presentation.components.subcomps.AutoSizingTextToFill
-import fr.spotifeur.presentation.components.subcomps.TightWrapText
-import fr.spotifeur.presentation.components.MiniPlayerHeight
-import fr.spotifeur.utils.formatDuration
-import fr.spotifeur.ui.theme.ExpTitleTypography
+import fr.spotifeur.ui.glass.GlassBottomSheet
+import fr.spotifeur.ui.glass.GlassCard
+import fr.spotifeur.ui.glass.GlassMotionSpecs
+import fr.spotifeur.ui.glass.GlassMotionSprings
+import fr.spotifeur.ui.glass.GlassOutlinedButton
+import fr.spotifeur.ui.glass.GlassShapes
+import fr.spotifeur.ui.glass.GlassSurface
+import fr.spotifeur.ui.glass.GlassTier
+import fr.spotifeur.ui.glass.GlassTokens
+import fr.spotifeur.ui.glass.GlassTonalButton
+import fr.spotifeur.ui.glass.GlassTypography
+import fr.spotifeur.ui.glass.LocalGlassMotion
 
 @Composable
 fun SettingsSection(title: String, icon: @Composable () -> Unit, content: @Composable () -> Unit) {
-    Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
+    Column(
+        modifier = Modifier.padding(vertical = 8.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
         Row(
-                verticalAlignment = Alignment.CenterVertically,
-                modifier = Modifier.padding(vertical = 8.dp)
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier.padding(horizontal = 4.dp, vertical = 4.dp),
         ) {
-            Spacer(modifier = Modifier.width(12.dp))
             Text(
-                    text = title,
-                    style = MaterialTheme.typography.labelMedium,
-                    fontWeight = FontWeight.Bold,
-                    color = MaterialTheme.colorScheme.primary
+                text = title,
+                style = GlassTypography.sectionTitle,
+                color = GlassTokens.VioletHighlight,
+                modifier = Modifier.semantics { heading() },
             )
         }
         content()
@@ -114,41 +90,43 @@ fun SettingsSection(title: String, icon: @Composable () -> Unit, content: @Compo
 
 @Composable
 fun SettingsItem(
-        title: String,
-        subtitle: String,
-        leadingIcon: @Composable () -> Unit,
-        trailingIcon: @Composable () -> Unit = {},
-        onClick: () -> Unit
+    title: String,
+    subtitle: String,
+    leadingIcon: @Composable () -> Unit,
+    trailingIcon: @Composable () -> Unit = {},
+    onClick: () -> Unit,
 ) {
-    Surface(
-            color = MaterialTheme.colorScheme.surfaceContainer,
-            modifier =
-                    Modifier.fillMaxWidth()
-                            .clip(RoundedCornerShape(10.dp))
-                            .clickable(onClick = onClick)
+    GlassCard(
+        onClick = onClick,
+        shape = GlassShapes.md,
+        tier = GlassTier.Subtle,
+        borderBrush = GlassTokens.SubtleBorderBrush,
+        contentPadding = PaddingValues(16.dp),
+        modifier = Modifier.fillMaxWidth(),
     ) {
         Row(
-                verticalAlignment = Alignment.CenterVertically,
-                modifier = Modifier.padding(16.dp).fillMaxWidth()
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier.fillMaxWidth(),
         ) {
             Box(
-                    modifier = Modifier.padding(end = 16.dp).size(24.dp),
-                    contentAlignment = Alignment.Center
+                modifier = Modifier.padding(end = 16.dp).size(24.dp),
+                contentAlignment = Alignment.Center,
             ) { leadingIcon() }
 
             Column(
-                    modifier = Modifier.weight(1f).padding(end = 8.dp),
-                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                modifier = Modifier.weight(1f).padding(end = 8.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp),
             ) {
                 Text(
-                        text = title,
-                        style = MaterialTheme.typography.titleMedium,
-                        color = MaterialTheme.colorScheme.onSurface
+                    text = title,
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    color = GlassTokens.TextPrimary,
                 )
                 Text(
-                        text = subtitle,
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    text = subtitle,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = GlassTokens.TextSecondary,
                 )
             }
 
@@ -161,86 +139,107 @@ fun SettingsItem(
 
 @Composable
 fun SwitchSettingItem(
-        title: String,
-        subtitle: String,
-        checked: Boolean,
-        onCheckedChange: (Boolean) -> Unit,
-        leadingIcon: @Composable (() -> Unit)? = null,
-        enabled: Boolean = true
+    title: String,
+    subtitle: String,
+    checked: Boolean,
+    onCheckedChange: (Boolean) -> Unit,
+    leadingIcon: @Composable (() -> Unit)? = null,
+    enabled: Boolean = true,
 ) {
     val view = LocalView.current
     val appHapticsConfig = LocalAppHapticsConfig.current
+    val motion = LocalGlassMotion.current
+    val colorSpec = motion.spec(GlassMotionSpecs.FastColor)
+    val titleColor by animateColorAsState(
+        targetValue = if (enabled) GlassTokens.TextPrimary else GlassTokens.TextMuted,
+        animationSpec = colorSpec,
+        label = "switchSettingTitleColor",
+    )
+    val subtitleColor by animateColorAsState(
+        targetValue = if (enabled) GlassTokens.TextSecondary else GlassTokens.TextMuted,
+        animationSpec = colorSpec,
+        label = "switchSettingSubtitleColor",
+    )
 
-    Surface(
-            color = MaterialTheme.colorScheme.surfaceContainer,
-            modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp))
+    GlassSurface(
+        shape = GlassShapes.md,
+        tier = if (checked) GlassTier.Standard else GlassTier.Subtle,
+        borderBrush = if (checked) GlassTokens.VioletBorderBrush else GlassTokens.SubtleBorderBrush,
+        animateFill = true,
+        modifier = Modifier
+            .fillMaxWidth()
+            .toggleable(
+                value = checked,
+                enabled = enabled,
+                role = Role.Switch,
+                onValueChange = { newValue ->
+                    performAppCompatHapticFeedback(
+                        view,
+                        appHapticsConfig,
+                        HapticFeedbackConstantsCompat.GESTURE_START,
+                    )
+                    onCheckedChange(newValue)
+                },
+            ),
     ) {
         Row(
-                verticalAlignment = Alignment.CenterVertically,
-                modifier = Modifier.padding(16.dp).fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(12.dp)
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier.padding(16.dp).fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             if (leadingIcon != null) {
                 Box(
-                        modifier = Modifier.padding(end = 4.dp).size(24.dp),
-                        contentAlignment = Alignment.Center
+                    modifier = Modifier.padding(end = 4.dp).size(24.dp),
+                    contentAlignment = Alignment.Center,
                 ) { leadingIcon() }
             }
 
             Column(
-                    modifier = Modifier.weight(1f),
-                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(4.dp),
             ) {
                 Text(
-                        text = title,
-                        style = MaterialTheme.typography.titleMedium,
-                        color =
-                                if (enabled) MaterialTheme.colorScheme.onSurface
-                                else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f)
+                    text = title,
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    color = titleColor,
                 )
                 Text(
-                        text = subtitle,
-                        style = MaterialTheme.typography.bodyMedium,
-                        color =
-                                if (enabled) MaterialTheme.colorScheme.onSurfaceVariant
-                                else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f)
+                    text = subtitle,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = subtitleColor,
                 )
             }
 
             Switch(
                 checked = checked,
-                onCheckedChange = { newValue ->
-                    if (enabled) {
-                        performAppCompatHapticFeedback(
-                            view,
-                            appHapticsConfig,
-                            HapticFeedbackConstantsCompat.GESTURE_START
-                        )
-                        onCheckedChange(newValue)
-                    }
-                },
+                onCheckedChange = null,
                 enabled = enabled,
                 thumbContent = {
                     AnimatedContent(
                         targetState = checked,
-                        transitionSpec = { fadeIn(tween(100)) togetherWith fadeOut(tween(100)) },
-                        label = "switch_thumb_icon"
+                        transitionSpec = {
+                            fadeIn(motion.spec(GlassMotionSpecs.VeryFastFloat)) togetherWith
+                                fadeOut(motion.spec(GlassMotionSpecs.VeryFastFloat))
+                        },
+                        label = "switch_thumb_icon",
                     ) { isChecked ->
                         Icon(
                             imageVector = if (isChecked) Icons.Rounded.Check else Icons.Rounded.Close,
                             contentDescription = null,
-                            modifier = Modifier.size(SwitchDefaults.IconSize)
+                            modifier = Modifier.size(SwitchDefaults.IconSize),
                         )
                     }
                 },
                 colors = SwitchDefaults.colors(
-                    checkedThumbColor = MaterialTheme.colorScheme.onPrimary,
-                    checkedTrackColor = MaterialTheme.colorScheme.primary,
-                    checkedIconColor = MaterialTheme.colorScheme.primary,
-                    uncheckedThumbColor = MaterialTheme.colorScheme.onSurface,
-                    uncheckedTrackColor = MaterialTheme.colorScheme.surfaceVariant,
-                    uncheckedIconColor = MaterialTheme.colorScheme.surfaceVariant
-                )
+                    checkedThumbColor = GlassTokens.TextOnAccent,
+                    checkedTrackColor = GlassTokens.VioletPrimary,
+                    checkedIconColor = GlassTokens.VioletPrimary,
+                    uncheckedThumbColor = GlassTokens.TextSecondary,
+                    uncheckedTrackColor = Color.White.copy(alpha = 0.14f),
+                    uncheckedIconColor = GlassTokens.CanvasObsidian,
+                    uncheckedBorderColor = Color.White.copy(alpha = 0.22f),
+                ),
             )
         }
     }
@@ -249,122 +248,126 @@ fun SwitchSettingItem(
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ThemeSelectorItem(
-        label: String,
-        description: String,
-        options: Map<String, String>,
-        selectedKey: String,
-        onSelectionChanged: (String) -> Unit,
-        leadingIcon: @Composable () -> Unit
+    label: String,
+    description: String,
+    options: Map<String, String>,
+    selectedKey: String,
+    onSelectionChanged: (String) -> Unit,
+    leadingIcon: @Composable () -> Unit,
 ) {
     var showSheet by remember { mutableStateOf(false) }
     val selectedOption = options[selectedKey] ?: selectedKey
 
-    Surface(
-            color = MaterialTheme.colorScheme.surfaceContainer,
-            modifier =
-                    Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).clickable {
-                        showSheet = true
-                    }
+    GlassCard(
+        onClick = { showSheet = true },
+        shape = GlassShapes.md,
+        tier = GlassTier.Subtle,
+        borderBrush = GlassTokens.SubtleBorderBrush,
+        contentPadding = PaddingValues(16.dp),
+        modifier = Modifier.fillMaxWidth(),
     ) {
-        Column(modifier = Modifier.padding(16.dp)) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Box(
-                    modifier = Modifier.padding(end = 16.dp).size(24.dp),
-                        contentAlignment = Alignment.Center
-                ) { leadingIcon() }
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier.fillMaxWidth(),
+        ) {
+            Box(
+                modifier = Modifier.padding(end = 16.dp).size(24.dp),
+                contentAlignment = Alignment.Center,
+            ) { leadingIcon() }
 
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = label,
-                        style = MaterialTheme.typography.titleMedium,
-                        color = MaterialTheme.colorScheme.onSurface
-                    )
-                    Spacer(modifier = Modifier.height(6.dp))
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = label,
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    color = GlassTokens.TextPrimary,
+                )
+                if (description.isNotBlank()) {
+                    Spacer(modifier = Modifier.height(4.dp))
                     Text(
                         text = description,
                         style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                        color = GlassTokens.TextSecondary,
                     )
-                    
-                    Spacer(modifier = Modifier.height(10.dp))
-                    
-                    // Selected Value Badge
-                    Surface(
-                        color = MaterialTheme.colorScheme.surfaceContainerLowest,
-                        shape = androidx.compose.foundation.shape.CircleShape,
-                        modifier = Modifier.align(Alignment.Start)
-                    ) {
-                        Text(
-                             text = selectedOption,
-                             style = MaterialTheme.typography.labelMedium,
-                             color = MaterialTheme.colorScheme.primary,
-                             fontWeight = FontWeight.Bold,
-                             modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
-                        )
-                    }
+                }
+
+                Spacer(modifier = Modifier.height(10.dp))
+
+                GlassSurface(
+                    shape = GlassShapes.pill,
+                    tier = GlassTier.Accent,
+                    borderBrush = GlassTokens.VioletBorderBrush,
+                ) {
+                    Text(
+                        text = selectedOption,
+                        style = GlassTypography.chipLabel,
+                        color = GlassTokens.VioletHighlight,
+                        fontWeight = FontWeight.SemiBold,
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 5.dp),
+                    )
                 }
             }
         }
     }
 
     if (showSheet) {
-        androidx.compose.material3.ModalBottomSheet(
+        GlassBottomSheet(
             onDismissRequest = { showSheet = false },
-            containerColor = MaterialTheme.colorScheme.surface,
-            contentColor = MaterialTheme.colorScheme.onSurface
+            title = label,
         ) {
-            Column(modifier = Modifier.padding(bottom = 24.dp)) {
-                Text(
-                    text = label,
-                    style = MaterialTheme.typography.headlineSmall, // Larger header
-                    modifier = Modifier.padding(horizontal = 24.dp, vertical = 16.dp),
-                    fontWeight = FontWeight.Bold
-                )
-                
-                LazyColumn(
-                    modifier = Modifier
-                        .padding(horizontal = 16.dp)
-                        .heightIn(max = 400.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    items(options.entries.toList()) { (key, optionLabel) ->
-                        val isSelected = key == selectedKey
-                        val containerColor = if (isSelected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainer
-                        val contentColor = if (isSelected) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface
-                        
-                        Surface(
-                            onClick = {
-                                onSelectionChanged(key)
-                                showSheet = false
-                            },
-                            shape = RoundedCornerShape(24.dp),
-                            color = containerColor,
-                            modifier = Modifier.fillMaxWidth().height(72.dp)
+            LazyColumn(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp)
+                    .padding(bottom = 24.dp)
+                    .heightIn(max = 420.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                items(options.entries.toList()) { (key, optionLabel) ->
+                    val isSelected = key == selectedKey
+                    val motion = LocalGlassMotion.current
+                    val optionTextColor by animateColorAsState(
+                        targetValue = if (isSelected) GlassTokens.TextPrimary else GlassTokens.TextSecondary,
+                        animationSpec = motion.spec(GlassMotionSpecs.FastColor),
+                        label = "selectorOptionTextColor",
+                    )
+                    GlassCard(
+                        onClick = {
+                            onSelectionChanged(key)
+                            showSheet = false
+                        },
+                        shape = GlassShapes.md,
+                        tier = if (isSelected) GlassTier.Accent else GlassTier.Subtle,
+                        borderBrush = if (isSelected) GlassTokens.VioletBorderBrush else GlassTokens.SubtleBorderBrush,
+                        contentPadding = PaddingValues(horizontal = 18.dp, vertical = 16.dp),
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxSize()
-                                    .padding(horizontal = 24.dp),
-                                verticalAlignment = Alignment.CenterVertically
+                            Text(
+                                text = optionLabel,
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
+                                color = optionTextColor,
+                                modifier = Modifier.weight(1f),
+                            )
+
+                            AnimatedVisibility(
+                                visible = isSelected,
+                                enter = fadeIn(motion.spec(GlassMotionSpecs.VeryFastFloat)) +
+                                    scaleIn(
+                                        initialScale = 0.85f,
+                                        animationSpec = motion.spec(GlassMotionSprings.standard()),
+                                    ),
+                                exit = fadeOut(motion.spec(GlassMotionSpecs.FastExitFloat)),
                             ) {
-                                Text(
-                                    text = optionLabel,
-                                    style = MaterialTheme.typography.titleMedium,
-                                    fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal,
-                                    color = contentColor,
-                                    modifier = Modifier.weight(1f)
+                                Icon(
+                                    imageVector = Icons.Rounded.Check,
+                                    contentDescription = stringResource(R.string.common_selected),
+                                    tint = GlassTokens.VioletHighlight,
                                 )
-                                
-                                if (isSelected) {
-                                    Icon(
-                                        imageVector = Icons.Rounded.Check,
-                                        contentDescription = stringResource(R.string.common_selected),
-                                        tint = contentColor
-                                    )
-                                }
                             }
                         }
                     }
@@ -376,45 +379,65 @@ fun ThemeSelectorItem(
 
 @Composable
 fun SliderSettingsItem(
-        label: String,
-        value: Float,
-        valueRange: ClosedFloatingPointRange<Float>,
-        steps: Int,
-        onValueChange: (Float) -> Unit,
-        onValueChangeFinished: (() -> Unit)? = null,
-        valueText: (Float) -> String
+    label: String,
+    value: Float,
+    valueRange: ClosedFloatingPointRange<Float>,
+    steps: Int,
+    onValueChange: (Float) -> Unit,
+    onValueChangeFinished: (() -> Unit)? = null,
+    valueText: (Float) -> String,
 ) {
-    Surface(
-            color = MaterialTheme.colorScheme.surfaceContainer,
-            modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp))
+    GlassSurface(
+        shape = GlassShapes.md,
+        tier = GlassTier.Subtle,
+        borderBrush = GlassTokens.SubtleBorderBrush,
+        modifier = Modifier.fillMaxWidth(),
     ) {
-        Column(modifier = Modifier.padding(16.dp)) {
+        Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            val formattedValue = valueText(value)
             Row(
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    modifier = Modifier.fillMaxWidth()
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier.fillMaxWidth(),
             ) {
                 Text(
-                        text = label,
-                        modifier = Modifier.weight(1f),
-                        style = MaterialTheme.typography.titleMedium,
-                        color = MaterialTheme.colorScheme.onSurface
+                    text = label,
+                    modifier = Modifier.weight(1f),
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    color = GlassTokens.TextPrimary,
                 )
                 Spacer(modifier = Modifier.width(8.dp))
-                Text(
-                        text = valueText(value),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.primary,
+                GlassSurface(
+                    shape = GlassShapes.pill,
+                    tier = GlassTier.Accent,
+                    borderBrush = GlassTokens.VioletBorderBrush,
+                ) {
+                    Text(
+                        text = formattedValue,
+                        style = GlassTypography.chipLabel,
+                        color = GlassTokens.VioletHighlight,
                         fontWeight = FontWeight.Bold,
                         maxLines = 1,
-                        softWrap = false
-                )
+                        softWrap = false,
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                    )
+                }
             }
             Slider(
                 value = value,
                 onValueChange = onValueChange,
                 onValueChangeFinished = onValueChangeFinished,
                 valueRange = valueRange,
-                steps = steps
+                steps = steps,
+                modifier = Modifier.semantics { stateDescription = formattedValue },
+                colors = SliderDefaults.colors(
+                    thumbColor = GlassTokens.VioletHighlight,
+                    activeTrackColor = GlassTokens.VioletPrimary,
+                    inactiveTrackColor = Color.White.copy(alpha = 0.16f),
+                    activeTickColor = Color.White.copy(alpha = 0.45f),
+                    inactiveTickColor = Color.White.copy(alpha = 0.22f),
+                ),
             )
         }
     }
@@ -429,59 +452,60 @@ fun ActionSettingsItem(
     onPrimaryAction: () -> Unit,
     secondaryActionLabel: String? = null,
     onSecondaryAction: (() -> Unit)? = null,
-    enabled: Boolean = true
+    enabled: Boolean = true,
 ) {
-    Surface(
-        color = MaterialTheme.colorScheme.surfaceContainer,
-        modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp))
+    GlassSurface(
+        shape = GlassShapes.md,
+        tier = GlassTier.Subtle,
+        borderBrush = GlassTokens.SubtleBorderBrush,
+        modifier = Modifier.fillMaxWidth(),
     ) {
         Column(modifier = Modifier.padding(16.dp)) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
-                modifier = Modifier.fillMaxWidth()
+                modifier = Modifier.fillMaxWidth(),
             ) {
                 Box(
                     modifier = Modifier.padding(end = 16.dp).size(24.dp),
-                    contentAlignment = Alignment.Center
+                    contentAlignment = Alignment.Center,
                 ) {
                     icon()
                 }
 
                 Column(
                     modifier = Modifier.weight(1f).padding(end = 8.dp),
-                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                    verticalArrangement = Arrangement.spacedBy(4.dp),
                 ) {
                     Text(
                         text = title,
                         style = MaterialTheme.typography.titleMedium,
-                        color = MaterialTheme.colorScheme.onSurface
+                        fontWeight = FontWeight.SemiBold,
+                        color = GlassTokens.TextPrimary,
                     )
                     Text(
                         text = subtitle,
                         style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                        color = GlassTokens.TextSecondary,
                     )
                 }
             }
 
             Spacer(modifier = Modifier.height(12.dp))
 
-            // Primary Action
-            FilledTonalButton(
+            GlassTonalButton(
                 onClick = onPrimaryAction,
                 enabled = enabled,
-                modifier = Modifier.fillMaxWidth()
+                modifier = Modifier.fillMaxWidth(),
             ) {
                 Text(primaryActionLabel, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
 
-            // Secondary Action (Optional)
             if (secondaryActionLabel != null && onSecondaryAction != null) {
                 Spacer(modifier = Modifier.height(8.dp))
-                OutlinedButton(
+                GlassOutlinedButton(
                     onClick = onSecondaryAction,
                     enabled = enabled,
-                    modifier = Modifier.fillMaxWidth()
+                    modifier = Modifier.fillMaxWidth(),
                 ) {
                     Text(secondaryActionLabel, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }

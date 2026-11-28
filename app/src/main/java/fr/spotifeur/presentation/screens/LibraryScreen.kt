@@ -1,18 +1,29 @@
 package fr.spotifeur.presentation.screens
 
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Download
+import androidx.compose.material.icons.rounded.FolderOpen
 import androidx.compose.material.icons.rounded.History
-
+import androidx.compose.material.icons.rounded.LibraryMusic
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
@@ -22,20 +33,13 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
-import androidx.compose.material3.Button
-import androidx.compose.material3.ContainedLoadingIndicator
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
-import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButtonDefaults
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.PrimaryScrollableTabRow
-import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TopAppBar
-import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -50,8 +54,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.hapticfeedback.HapticFeedbackType
-import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -65,6 +67,7 @@ import fr.spotifeur.SpotifeurModel
 import fr.spotifeur.data.HomeLibrary
 import fr.spotifeur.data.LocalLibrary
 import fr.spotifeur.data.Music
+import fr.spotifeur.data.MusicKind
 import fr.spotifeur.data.model.LibraryTabId
 import fr.spotifeur.data.model.Song
 import fr.spotifeur.data.model.SortOption
@@ -79,23 +82,28 @@ import fr.spotifeur.presentation.components.LibrarySortBottomSheet
 import fr.spotifeur.presentation.components.MiniPlayerHeight
 import fr.spotifeur.presentation.components.MusicOptionsHost
 import fr.spotifeur.presentation.components.PlaylistItem
-import fr.spotifeur.presentation.components.PlaylistNameDialog
 import fr.spotifeur.presentation.components.SongOptionsHost
+import fr.spotifeur.presentation.components.resolveMainScreenBottomGradientHeight
 import fr.spotifeur.presentation.components.subcomps.EnhancedSongListItem
 import fr.spotifeur.presentation.components.subcomps.LibraryActionRow
 import fr.spotifeur.presentation.navigation.Screen
 import fr.spotifeur.presentation.navigation.navigateSafely
 import fr.spotifeur.presentation.navigation.openMusic
-import fr.spotifeur.playback.DownloadedTrack
-import fr.spotifeur.playback.CollectionProgress
-import fr.spotifeur.data.MusicKind
-import fr.spotifeur.utils.formatSongCount
 import fr.spotifeur.presentation.viewmodel.PlayerViewModel
-import fr.spotifeur.ui.theme.GoogleSansRounded
-import fr.spotifeur.ui.theme.LocalSpotifeurDarkTheme
+import fr.spotifeur.ui.glass.GlassBackdrop
+import fr.spotifeur.ui.glass.GlassCircleIconButton
+import fr.spotifeur.ui.glass.GlassEmptyState
+import fr.spotifeur.ui.glass.GlassMotionSpecs
+import fr.spotifeur.ui.glass.GlassSurface
+import fr.spotifeur.ui.glass.GlassTier
+import fr.spotifeur.ui.glass.GlassTokens
+import fr.spotifeur.ui.glass.GlassTopBar
+import fr.spotifeur.ui.glass.GlassTypography
+import fr.spotifeur.ui.glass.LocalGlassMotion
+import fr.spotifeur.ui.theme.SpotifeurStatusBarStyle
+import fr.spotifeur.utils.formatSongCount
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.launch
-import racra.compose.smooth_corner_rect_library.AbsoluteSmoothCornerShape
 
 private val accountTabs = listOf(LibraryTabId.PLAYLISTS, LibraryTabId.LIKED, LibraryTabId.ALBUMS, LibraryTabId.ARTISTS, LibraryTabId.LOCAL, LibraryTabId.DOWNLOADS)
 /** Without a Spotify account there are no liked songs, saved albums or followed artists. */
@@ -178,156 +186,202 @@ fun LibraryScreen(model: SpotifeurModel, navController: NavHostController, paddi
         optionsFor = it
     }
 
-    val dark = LocalSpotifeurDarkTheme.current
-    val gradientColors = if (dark) {
-        listOf(MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.5f), Color.Transparent)
-    } else {
-        listOf(MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.2f), Color.Transparent)
-    }
-    val gradientBrush = remember(gradientColors) { Brush.verticalGradient(colors = gradientColors) }
-    val headerContainerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.4f)
+    SpotifeurStatusBarStyle(
+        color = GlassTokens.CanvasBlack,
+        useDarkIcons = false,
+        navigationColor = Color.Transparent,
+        useDarkNavigationIcons = false,
+    )
 
-    Scaffold(
-        modifier = Modifier.background(brush = gradientBrush),
-        topBar = {
-            Column(Modifier.background(headerContainerColor)) {
-                TopAppBar(
-                    title = {
-                        Text(
-                            modifier = Modifier.padding(start = 8.dp),
-                            text = stringResource(R.string.library_screen_title),
-                            fontFamily = GoogleSansRounded,
-                            fontWeight = FontWeight.ExtraBold,
-                            color = MaterialTheme.colorScheme.primary,
-                            fontSize = 34.sp,
-                            letterSpacing = 1.sp
-                        )
-                    },
-                    actions = {
-                        FilledIconButton(
-                            modifier = Modifier.padding(end = 4.dp),
-                            colors = IconButtonDefaults.filledIconButtonColors(
-                                containerColor = MaterialTheme.colorScheme.primaryContainer,
-                                contentColor = MaterialTheme.colorScheme.onPrimaryContainer
-                            ),
-                            onClick = { navController.navigateSafely(Screen.History.route) }
-                        ) {
-                            Icon(androidx.compose.material.icons.Icons.Rounded.History, stringResource(R.string.history_title))
-                        }
-                        FilledIconButton(
-                            modifier = Modifier.padding(end = 14.dp),
-                            colors = IconButtonDefaults.filledIconButtonColors(
-                                containerColor = MaterialTheme.colorScheme.primaryContainer,
-                                contentColor = MaterialTheme.colorScheme.onPrimaryContainer
-                            ),
-                            onClick = { navController.navigateSafely(Screen.Settings.route) }
-                        ) {
-                            Icon(
-                                painter = painterResource(R.drawable.rounded_settings_24),
-                                contentDescription = stringResource(R.string.library_cd_open_settings)
-                            )
-                        }
-                    },
-                    colors = TopAppBarDefaults.topAppBarColors(
-                        containerColor = Color.Transparent,
-                        scrolledContainerColor = Color.Transparent
+    val navBarCompactMode by ui.navBarCompactMode.collectAsStateWithLifecycle()
+    val bottomPadding = paddingValues.calculateBottomPadding() + MiniPlayerHeight + 24.dp
+
+    GlassBackdrop(modifier = Modifier.fillMaxSize()) {
+        Column(
+            modifier = Modifier.fillMaxSize()
+        ) {
+            GlassTopBar(
+                isScrolled = false,
+                title = {
+                    Text(
+                        text = stringResource(R.string.library_screen_title),
+                        style = GlassTypography.displayGreeting.copy(fontSize = 30.sp),
+                        color = GlassTokens.TextPrimary,
                     )
-                )
-                PrimaryScrollableTabRow(
-                    selectedTabIndex = pagerState.currentPage,
-                    containerColor = Color.Transparent,
-                    edgePadding = 12.dp,
-                    indicator = {},
-                    divider = {}
-                ) {
-                    libraryTabs.forEachIndexed { index, tab ->
-                        TabAnimation(
-                            index = index,
-                            title = tab.storageKey,
-                            selectedIndex = pagerState.currentPage,
-                            onClick = { scope.launch { pagerState.animateScrollToPage(index) } }
-                        ) {
-                            Text(
-                                text = stringResource(tab.titleRes).uppercase(),
-                                style = MaterialTheme.typography.labelLarge,
-                                fontWeight = if (pagerState.currentPage == index) FontWeight.Bold else FontWeight.Medium
-                            )
-                        }
+                },
+                actions = {
+                    val historyCd = stringResource(R.string.history_title)
+                    val settingsCd = stringResource(R.string.library_cd_open_settings)
+                    GlassCircleIconButton(
+                        onClick = { navController.navigateSafely(Screen.History.route) },
+                        contentDescription = historyCd,
+                        size = 42.dp,
+                        tier = GlassTier.Standard,
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.History,
+                            contentDescription = null,
+                            tint = GlassTokens.TextPrimary,
+                            modifier = Modifier.size(20.dp)
+                        )
+                    }
+                    Spacer(Modifier.width(8.dp))
+                    GlassCircleIconButton(
+                        onClick = { navController.navigateSafely(Screen.Settings.route) },
+                        contentDescription = settingsCd,
+                        size = 42.dp,
+                        tier = GlassTier.Standard,
+                    ) {
+                        Icon(
+                            painter = painterResource(R.drawable.rounded_settings_24),
+                            contentDescription = null,
+                            tint = GlassTokens.TextPrimary,
+                            modifier = Modifier.size(20.dp)
+                        )
+                    }
+                }
+            )
+            PrimaryScrollableTabRow(
+                selectedTabIndex = pagerState.currentPage,
+                containerColor = Color.Transparent,
+                edgePadding = 16.dp,
+                indicator = {},
+                divider = {}
+            ) {
+                libraryTabs.forEachIndexed { index, tab ->
+                    TabAnimation(
+                        index = index,
+                        title = tab.storageKey,
+                        selectedIndex = pagerState.currentPage,
+                        onClick = { scope.launch { pagerState.animateScrollToPage(index) } },
+                        useGlass = true,
+                    ) {
+                        Text(
+                            text = stringResource(tab.titleRes).uppercase(),
+                            style = GlassTypography.chipLabel,
+                            fontWeight = if (pagerState.currentPage == index) FontWeight.Bold else FontWeight.Medium
+                        )
                     }
                 }
             }
-        }
-    ) { inner ->
-        Box(Modifier.padding(top = inner.calculateTopPadding()).fillMaxSize()) {
-            Column(Modifier.background(headerContainerColor).fillMaxSize()) {
-                Surface(
-                    modifier = Modifier.fillMaxSize(),
-                    color = MaterialTheme.colorScheme.surface,
-                    shape = AbsoluteSmoothCornerShape(
-                        cornerRadiusTL = 34.dp, smoothnessAsPercentBL = 60,
-                        cornerRadiusBL = 0.dp, smoothnessAsPercentBR = 60,
-                        cornerRadiusBR = 0.dp, smoothnessAsPercentTR = 60,
-                        cornerRadiusTR = 34.dp, smoothnessAsPercentTL = 60
-                    )
-                ) {
-                    Column(Modifier.fillMaxSize()) {
-                        Row(
-                            Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, top = 12.dp, bottom = 8.dp),
-                            verticalAlignment = Alignment.CenterVertically
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(top = 6.dp)
+                    .height(1.dp)
+                    .background(GlassTokens.SubtleBorderBrush)
+            )
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 10.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                LibraryActionRow(
+                    modifier = Modifier.fillMaxWidth(),
+                    onMainActionClick = {
+                        if (currentTab == LibraryTabId.PLAYLISTS) { creatingPlaylist = true; return@LibraryActionRow }
+                        if (currentTab == LibraryTabId.DOWNLOADS) {
+                            ui.playSongsShuffled(downloads.values.filter { it.isComplete }.map { it.track.toSong() }, downloadsTitle)
+                            return@LibraryActionRow
+                        }
+                        if (currentTab == LibraryTabId.LOCAL) {
+                            ui.playSongsShuffled(localTracks.map { it.toSong() }, localTitle)
+                            return@LibraryActionRow
+                        }
+                        val content = library.content ?: return@LibraryActionRow
+                        when (currentTab) {
+                            LibraryTabId.LIKED -> ui.playSongsShuffled(content.savedTracks.map { it.toSong() }, ui.likedSongs.title)
+                            LibraryTabId.ALBUMS -> content.albums.randomOrNull()?.let(ui::shuffleItem)
+                            LibraryTabId.ARTISTS -> content.artists.randomOrNull()?.let(ui::shuffleItem)
+                            else -> Unit
+                        }
+                    },
+                    iconRotation = 0f,
+                    showSortButton = options.isNotEmpty(),
+                    onSortClick = { showSortSheet = true },
+                    isPlaylistTab = currentTab == LibraryTabId.PLAYLISTS,
+                    showImportButton = true,
+                    onImportM3uClick = { importing = true },
+                    isShuffleEnabled = stable.isShuffleEnabled,
+                )
+            }
+            val content = library.content
+            val motion = LocalGlassMotion.current
+            val libraryBodyState = when {
+                currentTab == LibraryTabId.DOWNLOADS && content == null -> 0
+                content == null && library.loading -> 1
+                content == null -> 2
+                else -> 3
+            }
+            PullToRefreshBox(
+                isRefreshing = (library.loading || youTubeLoading) && content != null,
+                onRefresh = model::refreshLibrary,
+                modifier = Modifier.fillMaxSize(),
+            ) {
+                AnimatedContent(
+                    targetState = libraryBodyState,
+                    transitionSpec = {
+                        fadeIn(motion.spec(GlassMotionSpecs.StandardFloat)) togetherWith
+                            fadeOut(motion.spec(GlassMotionSpecs.FastExitFloat))
+                    },
+                    label = "libraryBodyState",
+                ) { bodyState ->
+                    when (bodyState) {
+                        0 -> DownloadsTab(ui, navController, downloadsTitle, bottomPadding)
+                        1 -> Box(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .padding(bottom = bottomPadding),
+                            contentAlignment = Alignment.Center
                         ) {
-                            LibraryActionRow(
-                                modifier = Modifier.fillMaxWidth().padding(end = 4.dp),
-                                onMainActionClick = {
-                                    if (currentTab == LibraryTabId.PLAYLISTS) { creatingPlaylist = true; return@LibraryActionRow }
-                                    if (currentTab == LibraryTabId.DOWNLOADS) {
-                                        ui.playSongsShuffled(downloads.values.filter { it.isComplete }.map { it.track.toSong() }, downloadsTitle)
-                                        return@LibraryActionRow
-                                    }
-                                    if (currentTab == LibraryTabId.LOCAL) {
-                                        ui.playSongsShuffled(localTracks.map { it.toSong() }, localTitle)
-                                        return@LibraryActionRow
-                                    }
-                                    val content = library.content ?: return@LibraryActionRow
-                                    when (currentTab) {
-                                        LibraryTabId.LIKED -> ui.playSongsShuffled(content.savedTracks.map { it.toSong() }, ui.likedSongs.title)
-                                        LibraryTabId.ALBUMS -> content.albums.randomOrNull()?.let(ui::shuffleItem)
-                                        LibraryTabId.ARTISTS -> content.artists.randomOrNull()?.let(ui::shuffleItem)
-                                        else -> Unit
-                                    }
-                                },
-                                iconRotation = 0f,
-                                showSortButton = options.isNotEmpty(),
-                                onSortClick = { showSortSheet = true },
-                                isPlaylistTab = currentTab == LibraryTabId.PLAYLISTS,
-                                showImportButton = true,
-                                onImportM3uClick = { importing = true },
-                                isShuffleEnabled = stable.isShuffleEnabled,
+                            GlassSurface(
+                                shape = CircleShape,
+                                tier = GlassTier.Elevated,
+                                modifier = Modifier.size(56.dp),
+                            ) {
+                                Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                                    CircularProgressIndicator(
+                                        modifier = Modifier.size(28.dp),
+                                        color = GlassTokens.VioletPrimary,
+                                        trackColor = GlassTokens.FillSubtle,
+                                        strokeWidth = 3.dp
+                                    )
+                                }
+                            }
+                        }
+                        2 -> Box(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .padding(bottom = bottomPadding),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            GlassEmptyState(
+                                title = stringResource(R.string.library_screen_title),
+                                subtitle = library.error ?: stringResource(R.string.lib_unavailable),
+                                icon = Icons.Rounded.LibraryMusic,
+                                isError = library.error != null,
+                                modifier = Modifier.padding(horizontal = 24.dp),
                             )
                         }
-                        val content = library.content
-                        val bottomPadding = paddingValues.calculateBottomPadding() + MiniPlayerHeight + 24.dp
-                        PullToRefreshBox(
-                            isRefreshing = (library.loading || youTubeLoading) && content != null,
-                            onRefresh = model::refreshLibrary,
-                            modifier = Modifier.fillMaxSize(),
-                        ) {
-                            if (currentTab == LibraryTabId.DOWNLOADS && content == null) {
-                                DownloadsTab(ui, navController, downloadsTitle, bottomPadding)
-                            } else if (content == null) {
-                                Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                                    if (library.loading) ContainedLoadingIndicator()
-                                    else Text(library.error ?: stringResource(R.string.lib_unavailable), Modifier.padding(24.dp))
-                                }
-                            } else {
-                                HorizontalPager(state = pagerState, modifier = Modifier.fillMaxSize()) { page ->
-                                    when (libraryTabs[page]) {
-                                        LibraryTabId.PLAYLISTS -> PlaylistsTab((localPlaylists.map { it.asMusic() } + youTubePlaylists + content.playlists).sortedFor(sortOf(LibraryTabId.PLAYLISTS)), bottomPadding, open, pin)
-                                        LibraryTabId.LIKED -> LikedTab(model, ui, navController, content, bottomPadding)
-                                        LibraryTabId.ALBUMS -> AlbumsTab(content.albums.sortedFor(sortOf(LibraryTabId.ALBUMS)), albumsAsList, ui, bottomPadding, open, pin)
-                                        LibraryTabId.ARTISTS -> ArtistsTab(content.artists.sortedFor(sortOf(LibraryTabId.ARTISTS)), bottomPadding, open, pin)
-                                        LibraryTabId.DOWNLOADS -> DownloadsTab(ui, navController, downloadsTitle, bottomPadding)
-                                        LibraryTabId.LOCAL -> LocalTab(model, ui, navController, localTracks.sortedFor(sortOf(LibraryTabId.LOCAL)), localTitle, bottomPadding)
-                                    }
+                        else -> {
+                            val loadedContent = content ?: return@AnimatedContent
+                            HorizontalPager(state = pagerState, modifier = Modifier.fillMaxSize()) { page ->
+                                when (libraryTabs[page]) {
+                                    LibraryTabId.PLAYLISTS -> PlaylistsTab(
+                                        playlists = (localPlaylists.map { it.asMusic() } + youTubePlaylists + loadedContent.playlists)
+                                            .distinctBy(Music::id)
+                                            .sortedFor(sortOf(LibraryTabId.PLAYLISTS)),
+                                        bottom = bottomPadding,
+                                        open = open,
+                                        onLongPress = pin,
+                                        onCreatePlaylist = { creatingPlaylist = true },
+                                    )
+                                    LibraryTabId.LIKED -> LikedTab(model, ui, navController, loadedContent, bottomPadding)
+                                    LibraryTabId.ALBUMS -> AlbumsTab(loadedContent.albums.sortedFor(sortOf(LibraryTabId.ALBUMS)), albumsAsList, ui, bottomPadding, open, pin)
+                                    LibraryTabId.ARTISTS -> ArtistsTab(loadedContent.artists.sortedFor(sortOf(LibraryTabId.ARTISTS)), bottomPadding, open, pin)
+                                    LibraryTabId.DOWNLOADS -> DownloadsTab(ui, navController, downloadsTitle, bottomPadding)
+                                    LibraryTabId.LOCAL -> LocalTab(model, ui, navController, localTracks.sortedFor(sortOf(LibraryTabId.LOCAL)), localTitle, bottomPadding)
                                 }
                             }
                         }
@@ -335,6 +389,22 @@ fun LibraryScreen(model: SpotifeurModel, navController: NavHostController, paddi
                 }
             }
         }
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .align(Alignment.BottomCenter)
+                .height(resolveMainScreenBottomGradientHeight(navBarCompactMode))
+                .background(
+                    brush = Brush.verticalGradient(
+                        colorStops = arrayOf(
+                            0.0f to Color.Transparent,
+                            0.2f to Color.Transparent,
+                            0.78f to GlassTokens.CanvasBlack.copy(alpha = 0.88f),
+                            1.0f to GlassTokens.CanvasBlack
+                        )
+                    )
+                )
+        )
     }
 
     MusicOptionsHost(ui, navController, optionsFor) { optionsFor = null }
@@ -362,7 +432,30 @@ fun LibraryScreen(model: SpotifeurModel, navController: NavHostController, paddi
 }
 
 @Composable
-private fun PlaylistsTab(playlists: List<Music>, bottom: Dp, open: (Music) -> Unit, onLongPress: (Music) -> Unit) {
+private fun PlaylistsTab(
+    playlists: List<Music>,
+    bottom: Dp,
+    open: (Music) -> Unit,
+    onLongPress: (Music) -> Unit,
+    onCreatePlaylist: () -> Unit = {},
+) {
+    if (playlists.isEmpty()) {
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(start = 24.dp, end = 24.dp, bottom = bottom),
+            contentAlignment = Alignment.Center,
+        ) {
+            GlassEmptyState(
+                title = stringResource(R.string.library_tab_playlists),
+                subtitle = stringResource(R.string.library_cd_create_new_playlist),
+                icon = Icons.Rounded.LibraryMusic,
+                actionLabel = stringResource(R.string.library_action_new),
+                onAction = onCreatePlaylist,
+            )
+        }
+        return
+    }
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = 4.dp, bottom = bottom),
@@ -387,36 +480,47 @@ private fun AlbumsTab(
     open: (Music) -> Unit,
     onLongPress: (Music) -> Unit,
 ) {
-    if (asList) {
-        LazyColumn(
-            modifier = Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = 4.dp, bottom = bottom),
-            verticalArrangement = Arrangement.spacedBy(fr.spotifeur.presentation.components.listSpacing()),
-        ) {
-            items(albums, key = Music::id) { item ->
-                AlbumListItem(
-                    album = item.toAlbum(),
-                    albumColorSchemePairFlow = ui.getAlbumColorSchemeFlow(item.imageUrl.orEmpty()),
-                    onClick = { open(item) },
-                    onLongPress = { onLongPress(item) },
-                )
+    val motion = LocalGlassMotion.current
+    AnimatedContent(
+        targetState = asList,
+        transitionSpec = {
+            fadeIn(motion.spec(GlassMotionSpecs.StandardFloat)) togetherWith
+                fadeOut(motion.spec(GlassMotionSpecs.FastExitFloat))
+        },
+        label = "albumsViewToggle",
+    ) { showAsList ->
+        if (showAsList) {
+            LazyColumn(
+                modifier = Modifier.fillMaxSize(),
+                contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = 4.dp, bottom = bottom),
+                verticalArrangement = Arrangement.spacedBy(fr.spotifeur.presentation.components.listSpacing()),
+            ) {
+                items(albums, key = Music::id) { item ->
+                    AlbumListItem(
+                        album = item.toAlbum(),
+                        albumColorSchemePairFlow = ui.getAlbumColorSchemeFlow(item.imageUrl.orEmpty()),
+                        onClick = { open(item) },
+                        onLongPress = { onLongPress(item) },
+                        useGlass = true,
+                    )
+                }
             }
-        }
-    } else {
-        LazyVerticalGrid(
-            columns = GridCells.Fixed(2),
-            modifier = Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(start = 14.dp, end = 14.dp, top = 4.dp, bottom = bottom),
-            verticalArrangement = Arrangement.spacedBy(if (fr.spotifeur.presentation.components.LocalCompactLists.current) 8.dp else 14.dp),
-            horizontalArrangement = Arrangement.spacedBy(if (fr.spotifeur.presentation.components.LocalCompactLists.current) 8.dp else 14.dp),
-        ) {
-            items(albums, key = Music::id) { item ->
-                AlbumGridItemRedesigned(
-                    album = item.toAlbum(),
-                    albumColorSchemePairFlow = ui.getAlbumColorSchemeFlow(item.imageUrl.orEmpty()),
-                    onClick = { open(item) },
-                    onLongPress = { onLongPress(item) },
-                )
+        } else {
+            LazyVerticalGrid(
+                columns = GridCells.Fixed(2),
+                modifier = Modifier.fillMaxSize(),
+                contentPadding = PaddingValues(start = 14.dp, end = 14.dp, top = 4.dp, bottom = bottom),
+                verticalArrangement = Arrangement.spacedBy(if (fr.spotifeur.presentation.components.LocalCompactLists.current) 8.dp else 14.dp),
+                horizontalArrangement = Arrangement.spacedBy(if (fr.spotifeur.presentation.components.LocalCompactLists.current) 8.dp else 14.dp),
+            ) {
+                items(albums, key = Music::id) { item ->
+                    AlbumGridItemRedesigned(
+                        album = item.toAlbum(),
+                        albumColorSchemePairFlow = ui.getAlbumColorSchemeFlow(item.imageUrl.orEmpty()),
+                        onClick = { open(item) },
+                        onLongPress = { onLongPress(item) },
+                    )
+                }
             }
         }
     }
@@ -430,7 +534,7 @@ private fun ArtistsTab(artists: List<Music>, bottom: Dp, open: (Music) -> Unit, 
         verticalArrangement = Arrangement.spacedBy(fr.spotifeur.presentation.components.listSpacing()),
     ) {
         items(artists, key = Music::id) { item ->
-            ArtistListItem(artist = item.toArtist(), onClick = { open(item) }, onLongPress = { onLongPress(item) })
+            ArtistListItem(artist = item.toArtist(), onClick = { open(item) }, onLongPress = { onLongPress(item) }, useGlass = true)
         }
     }
 }
@@ -467,6 +571,7 @@ private fun LikedTab(
                 song = song,
                 isPlaying = current && stable.isPlaying,
                 isCurrentSong = current,
+                useGlass = true,
                 onMoreOptionsClick = { selected = it },
                 onLongPress = { selected = song },
                 onClick = { ui.playSongs(songs, song, ui.likedSongs.title) },
@@ -494,18 +599,31 @@ private fun LocalTab(
     val songs = remember(tracks) { tracks.map { it.toSong() } }
     var selected by remember { mutableStateOf<Song?>(null) }
     when {
-        !allowed -> Column(
-            Modifier.fillMaxSize().padding(24.dp),
-            verticalArrangement = Arrangement.Center,
-            horizontalAlignment = Alignment.CenterHorizontally,
+        !allowed -> Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(start = 24.dp, end = 24.dp, bottom = bottom),
+            contentAlignment = Alignment.Center,
         ) {
-            Text(stringResource(R.string.local_permission_title), style = MaterialTheme.typography.titleMedium)
-            Button(onClick = { request.launch(LocalLibrary.PERMISSION) }, modifier = Modifier.padding(top = 16.dp)) {
-                Text(stringResource(R.string.local_permission_action))
-            }
+            GlassEmptyState(
+                title = title,
+                subtitle = stringResource(R.string.local_permission_title),
+                icon = Icons.Rounded.FolderOpen,
+                actionLabel = stringResource(R.string.local_permission_action),
+                onAction = { request.launch(LocalLibrary.PERMISSION) },
+            )
         }
-        songs.isEmpty() -> Box(Modifier.fillMaxSize().padding(24.dp), contentAlignment = Alignment.Center) {
-            Text(stringResource(R.string.local_empty))
+        songs.isEmpty() -> Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(start = 24.dp, end = 24.dp, bottom = bottom),
+            contentAlignment = Alignment.Center,
+        ) {
+            GlassEmptyState(
+                title = title,
+                subtitle = stringResource(R.string.local_empty),
+                icon = Icons.Rounded.FolderOpen,
+            )
         }
         else -> LazyColumn(
             modifier = Modifier.fillMaxSize(),
@@ -518,6 +636,7 @@ private fun LocalTab(
                     song = song,
                     isPlaying = current && stable.isPlaying,
                     isCurrentSong = current,
+                    useGlass = true,
                     onMoreOptionsClick = { selected = it },
                     onLongPress = { selected = song },
                     onClick = { ui.playSongs(songs, song, title) },
@@ -543,7 +662,18 @@ private fun DownloadsTab(
     var selected by remember { mutableStateOf<Song?>(null) }
     var options by remember { mutableStateOf<Music?>(null) }
     if (entries.isEmpty()) {
-        Box(Modifier.fillMaxSize().padding(24.dp), contentAlignment = Alignment.Center) { Text(stringResource(R.string.downloads_empty)) }
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(start = 24.dp, end = 24.dp, bottom = bottom),
+            contentAlignment = Alignment.Center,
+        ) {
+            GlassEmptyState(
+                title = title,
+                subtitle = stringResource(R.string.downloads_empty),
+                icon = Icons.Rounded.Download,
+            )
+        }
         return
     }
     LazyColumn(
@@ -557,7 +687,12 @@ private fun DownloadsTab(
         )
         groups.forEach { (heading, group) ->
             if (group.isNotEmpty()) item(key = "heading:$heading") {
-                Text(stringResource(heading), Modifier.padding(horizontal = 8.dp, vertical = 12.dp), style = MaterialTheme.typography.titleMedium)
+                Text(
+                    text = stringResource(heading),
+                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 10.dp),
+                    style = GlassTypography.sectionTitle,
+                    color = GlassTokens.TextPrimary,
+                )
             }
             items(group, key = { it.collection.item.id }) { entry ->
                 val item = entry.collection.item
@@ -565,7 +700,10 @@ private fun DownloadsTab(
                     if (item.kind == MusicKind.Album) AlbumListItem(
                         album = item.toAlbum().copy(songCount = entry.total),
                         albumColorSchemePairFlow = ui.getAlbumColorSchemeFlow(item.imageUrl.orEmpty()),
-                        onClick = { navController.openMusic(ui, item) }, onLongPress = { options = item })
+                        onClick = { navController.openMusic(ui, item) },
+                        onLongPress = { options = item },
+                        useGlass = true,
+                    )
                     else PlaylistItem(playlist = item.toPlaylist().copy(description = formatSongCount(entry.total)),
                         onClick = { navController.openMusic(ui, item) }, onLongPress = { options = item })
                     fr.spotifeur.presentation.components.CollectionDownloadProgress(ui, item)
@@ -573,15 +711,26 @@ private fun DownloadsTab(
             }
         }
         if (singles.isNotEmpty()) item(key = "single_heading") {
-            Text(stringResource(R.string.downloads_singles), Modifier.padding(horizontal = 8.dp, vertical = 12.dp), style = MaterialTheme.typography.titleMedium)
+            Text(
+                text = stringResource(R.string.downloads_singles),
+                modifier = Modifier.padding(horizontal = 8.dp, vertical = 10.dp),
+                style = GlassTypography.sectionTitle,
+                color = GlassTokens.TextPrimary,
+            )
         }
         items(singles, key = { it.collection.item.id }) { entry ->
             val song = entry.collection.item.toSong()
             val current = stable.currentSong?.id == song.id
             Column {
-                EnhancedSongListItem(song = song, isPlaying = current && stable.isPlaying, isCurrentSong = current,
-                    onMoreOptionsClick = { selected = it }, onLongPress = { selected = song },
-                    onClick = { if (entry.isComplete) ui.playSongs(songs, song, title) })
+                EnhancedSongListItem(
+                    song = song,
+                    isPlaying = current && stable.isPlaying,
+                    isCurrentSong = current,
+                    useGlass = true,
+                    onMoreOptionsClick = { selected = it },
+                    onLongPress = { selected = song },
+                    onClick = { if (entry.isComplete) ui.playSongs(songs, song, title) },
+                )
                 fr.spotifeur.presentation.components.CollectionDownloadProgress(ui, entry.collection.item)
             }
         }

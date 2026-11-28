@@ -1,14 +1,24 @@
 package fr.spotifeur.presentation.screens
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.PlaylistPlay
 import androidx.compose.material.icons.automirrored.rounded.Sort
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Delete
@@ -16,11 +26,13 @@ import androidx.compose.material.icons.rounded.DragHandle
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.FavoriteBorder
+import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.PushPin
 import androidx.compose.material.icons.outlined.PushPin
 import androidx.compose.material.icons.rounded.Radio
 import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material.icons.rounded.Shuffle
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.SwapVert
 import androidx.compose.material.icons.rounded.SwapHoriz
@@ -30,17 +42,31 @@ import fr.spotifeur.data.preferences.DetailPage
 import fr.spotifeur.presentation.utils.shareMusic
 import fr.spotifeur.presentation.utils.spotifyShareUrl
 import androidx.compose.material.icons.rounded.TableChart
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.TextButton
-import androidx.compose.material3.ContainedLoadingIndicator
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
-import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.Icon
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.text.font.FontWeight
+import fr.spotifeur.ui.glass.GlassButton
+import fr.spotifeur.ui.glass.GlassCircleIconButton
+import fr.spotifeur.ui.glass.GlassEmptyState
+import fr.spotifeur.ui.glass.GlassMotionSpecs
+import fr.spotifeur.ui.glass.GlassMotionSprings
+import fr.spotifeur.ui.glass.GlassShapes
+import fr.spotifeur.ui.glass.GlassSurface
+import fr.spotifeur.ui.glass.GlassTextField
+import fr.spotifeur.ui.glass.GlassTier
+import fr.spotifeur.ui.glass.GlassTokens
+import fr.spotifeur.ui.glass.GlassTonalButton
+import fr.spotifeur.ui.glass.GlassTypography
+import fr.spotifeur.ui.glass.LocalGlassMotion
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.Composable
@@ -83,9 +109,14 @@ import fr.spotifeur.presentation.components.SpotifyPlaylistEditor
 fun PlaylistDetailScreen(model: SpotifeurModel, navController: NavHostController, playlistId: String) {
     val ui = model.ui
     val context = LocalContext.current
-    val item = remember(playlistId) { ui.entity(playlistId) }
+    val item = remember(playlistId) {
+        ui.entity(playlistId)
+            ?: model.localPlaylistStore.get(playlistId)?.asMusic()?.also { ui.register(it) }
+            ?: model.details.value[playlistId]?.content?.item?.also { ui.register(it) }
+            ?: model.youTubePlaylists.value.firstOrNull { it.id == playlistId }?.also { ui.register(it) }
+    }
     if (item == null) {
-        LaunchedEffect(Unit) { navController.popBackStack() }
+        LaunchedEffect(playlistId) { navController.popBackStack() }
         return
     }
     val details by model.details.collectAsStateWithLifecycle()
@@ -249,30 +280,139 @@ fun PlaylistDetailScreen(model: SpotifeurModel, navController: NavHostController
                 if (isLocalList || (inSpotifyLibrary && !isLiked) || inYouTubeLibrary) add(ActionSpec(DetailAction.DELETE, Icons.Rounded.Delete,
                     stringResource(R.string.playlist_delete), { deleting = true }, destructive = true))
             }
-            DetailActionBar(DetailPage.PLAYLIST, actions, ui)
-            if (reordering) Row(Modifier.fillMaxWidth().padding(bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text(stringResource(R.string.playlist_reorder_hint), Modifier.weight(1f).padding(start = 8.dp), style = MaterialTheme.typography.bodyMedium)
-                TextButton(onClick = { reordering = false }) { Text(stringResource(R.string.playlist_reorder_done)) }
+            Column(
+                modifier = Modifier.fillMaxWidth(),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    GlassButton(
+                        onClick = { songs.firstOrNull()?.let { first -> ui.playSongs(songs, first, current.title) } },
+                        enabled = songs.isNotEmpty(),
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        Icon(Icons.Rounded.PlayArrow, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Text(
+                            text = stringResource(R.string.song_info_action_play),
+                            fontWeight = FontWeight.SemiBold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                    GlassTonalButton(
+                        onClick = { ui.playSongsShuffled(songs, current.title) },
+                        enabled = songs.isNotEmpty(),
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        Icon(Icons.Rounded.Shuffle, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Text(
+                            text = stringResource(R.string.common_shuffle),
+                            fontWeight = FontWeight.SemiBold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                }
+                DetailActionBar(DetailPage.PLAYLIST, actions, ui)
+                val bannerMotion = LocalGlassMotion.current
+                AnimatedVisibility(
+                    visible = reordering,
+                    enter = fadeIn(bannerMotion.spec(GlassMotionSpecs.FastFloat)) +
+                        expandVertically(animationSpec = bannerMotion.spec(GlassMotionSprings.standard())),
+                    exit = fadeOut(bannerMotion.spec(GlassMotionSpecs.FastExitFloat)) +
+                        shrinkVertically(animationSpec = bannerMotion.spec(GlassMotionSprings.standard())),
+                ) {
+                    GlassSurface(
+                        shape = GlassShapes.md,
+                        tier = GlassTier.Accent,
+                        borderBrush = GlassTokens.VioletBorderBrush,
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Text(
+                                text = stringResource(R.string.playlist_reorder_hint),
+                                modifier = Modifier.weight(1f),
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = GlassTokens.TextPrimary
+                            )
+                            GlassTonalButton(onClick = { reordering = false }) {
+                                Text(stringResource(R.string.playlist_reorder_done), fontWeight = FontWeight.SemiBold)
+                            }
+                        }
+                    }
+                }
+                fr.spotifeur.presentation.components.CollectionDownloadProgress(ui, current)
             }
-            fr.spotifeur.presentation.components.CollectionDownloadProgress(ui, current)
         }
-        if (songs.isEmpty() && detail?.loading != false) item {
-            Box(Modifier.fillMaxWidth().padding(32.dp), contentAlignment = Alignment.Center) { ContainedLoadingIndicator() }
+        if (songs.isEmpty() && detail?.loading != false) {
+            item(key = "playlist_loading") {
+                Box(Modifier.fillMaxWidth().padding(32.dp), contentAlignment = Alignment.Center) {
+                    CircularProgressIndicator(
+                        color = GlassTokens.VioletHighlight,
+                        trackColor = Color.White.copy(alpha = 0.14f)
+                    )
+                }
+            }
         }
-        if (detail?.error != null) item { Text(detail.error, color = MaterialTheme.colorScheme.error) }
+        if (detail?.error != null) {
+            item(key = "playlist_error") {
+                GlassEmptyState(
+                    title = current.title,
+                    subtitle = detail.error,
+                    isError = true,
+                    modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp)
+                )
+            }
+        }
                     // A playlist whose count is known but whose tracks did not come is not empty: say so and offer a retry.
                     val unread = ordered.isEmpty() && (content?.total ?: 0) > 0 && detail?.loading == false
-                    if (unread) item {
-                        Column(Modifier.fillMaxWidth().padding(16.dp)) {
-                            Text(stringResource(R.string.playlist_tracks_unavailable))
-                            TextButton(onClick = {
-                                if (isLiked) model.refreshLibrary()
-                                model.loadDetail(item, refresh = true)
-                            }, enabled = online) { Text(stringResource(R.string.google_signin_retry)) }
+                    if (unread) {
+                        item(key = "playlist_unread") {
+                            GlassEmptyState(
+                                title = current.title,
+                                subtitle = stringResource(R.string.playlist_tracks_unavailable),
+                                actionLabel = if (online) stringResource(R.string.google_signin_retry) else null,
+                                onAction = if (online) {
+                                    {
+                                        if (isLiked) model.refreshLibrary()
+                                        model.loadDetail(item, refresh = true)
+                                    }
+                                } else null,
+                                modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp)
+                            )
                         }
-                    } else if (ordered.isEmpty() && detail?.loading == false) item { Text(stringResource(R.string.playlist_empty_title), Modifier.padding(16.dp)) }
-                    else if (songs.isEmpty() && filter.isNotBlank()) item {
-                        Text(stringResource(if (content?.nextPage != null) R.string.playlist_filter_loading else R.string.playlist_filter_empty), Modifier.padding(16.dp))
+                    } else if (ordered.isEmpty() && detail?.loading == false && detail.error == null) {
+                        item(key = "playlist_empty") {
+                            GlassEmptyState(
+                                title = stringResource(R.string.playlist_empty_title),
+                                subtitle = current.title,
+                                icon = Icons.AutoMirrored.Rounded.PlaylistPlay,
+                                modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp)
+                            )
+                        }
+                    } else if (songs.isEmpty() && filter.isNotBlank()) {
+                        item(key = "playlist_filter_empty") {
+                            GlassSurface(
+                                shape = GlassShapes.md,
+                                tier = GlassTier.Subtle,
+                                borderBrush = GlassTokens.SubtleBorderBrush,
+                                modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp)
+                            ) {
+                                Text(
+                                    text = stringResource(if (content?.nextPage != null) R.string.playlist_filter_loading else R.string.playlist_filter_empty),
+                                    color = GlassTokens.TextSecondary,
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    modifier = Modifier.padding(16.dp)
+                                )
+                            }
+                        }
                     }
                     itemsIndexed(songs, key = { index, song -> rowKeys.getOrElse(index) { "$index-${song.id}" } }, contentType = { _, _ -> "playlist_song" }) { index, song ->
                         val isCurrent = stable.currentSong?.id == song.id
@@ -282,6 +422,8 @@ fun PlaylistDetailScreen(model: SpotifeurModel, navController: NavHostController
                                 song = song,
                                 isPlaying = isCurrent && stable.isPlaying,
                                 isCurrentSong = isCurrent,
+                                useGlass = true,
+                                showDuration = true,
                                 onMoreOptionsClick = { selected = it; selectedIndex = index },
                                 onLongPress = { selected = song; selectedIndex = index },
                                 onClick = { ui.playSongs(songs, song, current.title) },
@@ -294,8 +436,16 @@ fun PlaylistDetailScreen(model: SpotifeurModel, navController: NavHostController
                         if (reordering && isLocalList && sort == PlaylistSort.DEFAULT && filter.isBlank()) {
                             ReorderableItem(reorderState, key = rowKeys[index]) {
                                 Row(verticalAlignment = Alignment.CenterVertically) {
-                                    IconButton(onClick = {}, modifier = Modifier.draggableHandle()) {
-                                        Icon(Icons.Rounded.DragHandle, stringResource(R.string.reorder))
+                                    GlassCircleIconButton(
+                                        onClick = {},
+                                        contentDescription = stringResource(R.string.reorder),
+                                        size = 38.dp,
+                                        tier = GlassTier.Subtle,
+                                        borderBrush = GlassTokens.SubtleBorderBrush,
+                                        contentColor = GlassTokens.VioletHighlight,
+                                        modifier = Modifier.padding(end = 6.dp).draggableHandle()
+                                    ) {
+                                        Icon(Icons.Rounded.DragHandle, contentDescription = null, modifier = Modifier.size(18.dp))
                                     }
                                     row(Modifier.weight(1f))
                                 }
@@ -304,34 +454,111 @@ fun PlaylistDetailScreen(model: SpotifeurModel, navController: NavHostController
                     }
                     if (isOwned) {
                         item(key = "recommendation_heading") {
-                            Row(Modifier.fillMaxWidth().padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
-                                Column(Modifier.weight(1f)) {
-                                    Text(stringResource(R.string.spotify_playlist_suggestions), style = MaterialTheme.typography.titleMedium)
-                                    Text(stringResource(R.string.spotify_playlist_suggestions_description), style = MaterialTheme.typography.bodySmall)
+                            GlassSurface(
+                                shape = GlassShapes.md,
+                                tier = GlassTier.Subtle,
+                                borderBrush = GlassTokens.SubtleBorderBrush,
+                                modifier = Modifier.fillMaxWidth().padding(top = 12.dp, bottom = 6.dp)
+                            ) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth().padding(14.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                ) {
+                                    Column(Modifier.weight(1f)) {
+                                        Text(
+                                            text = stringResource(R.string.spotify_playlist_suggestions),
+                                            style = GlassTypography.sectionTitle,
+                                            color = GlassTokens.TextPrimary
+                                        )
+                                        Text(
+                                            text = stringResource(R.string.spotify_playlist_suggestions_description),
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = GlassTokens.TextSecondary
+                                        )
+                                    }
+                                    GlassTonalButton(
+                                        onClick = { suggestionRevision++ },
+                                        enabled = online && !suggestionsLoading
+                                    ) {
+                                        Text(stringResource(R.string.spotify_playlist_refresh))
+                                    }
                                 }
-                                TextButton(onClick = { suggestionRevision++ }, enabled = online && !suggestionsLoading) { Text(stringResource(R.string.spotify_playlist_refresh)) }
                             }
                         }
-                        if (suggestionsLoading) item { androidx.compose.material3.LinearProgressIndicator(Modifier.fillMaxWidth().padding(12.dp)) }
-                        if (suggestionError != null) item { Text(suggestionError.orEmpty(), Modifier.padding(12.dp), color = MaterialTheme.colorScheme.error) }
+                        if (suggestionsLoading) {
+                            item(key = "recommendation_loading") {
+                                LinearProgressIndicator(
+                                    modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 8.dp).clip(GlassShapes.pill),
+                                    color = GlassTokens.VioletPrimary,
+                                    trackColor = Color.White.copy(alpha = 0.12f)
+                                )
+                            }
+                        }
+                        if (suggestionError != null) {
+                            item(key = "recommendation_error") {
+                                Text(suggestionError.orEmpty(), Modifier.padding(12.dp), color = GlassTokens.TextError)
+                            }
+                        }
                         itemsIndexed(suggestions.take(5), key = { _, track -> "suggestion:${track.id}" }) { _, track ->
-                            Row(Modifier.fillMaxWidth().padding(10.dp), verticalAlignment = Alignment.CenterVertically) {
-                                coil.compose.AsyncImage(track.imageUrl, null, Modifier.size(48.dp))
-                                Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
-                                    Text(track.title, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                    Text(track.subtitle, style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                }
-                                IconButton(enabled = online && addingSuggestion == null, onClick = {
-                                    addingSuggestion = track.id
-                                    scope.launch {
-                                        try {
-                                            model.addSpotifyPlaylistTracks(current, listOf(track))
-                                            suggestions = suggestions.filterNot { it.id == track.id }
-                                        } catch (cancelled: CancellationException) { throw cancelled }
-                                        catch (failure: Exception) { model.showMessage(failure.message.orEmpty()) }
-                                        finally { addingSuggestion = null }
+                            GlassSurface(
+                                shape = GlassShapes.md,
+                                tier = GlassTier.Subtle,
+                                borderBrush = GlassTokens.SubtleBorderBrush,
+                                modifier = Modifier.fillMaxWidth().padding(vertical = 3.dp)
+                            ) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    fr.spotifeur.presentation.components.SmartImage(
+                                        model = track.imageUrl,
+                                        contentDescription = null,
+                                        shape = GlassShapes.xs,
+                                        contentScale = ContentScale.Crop,
+                                        targetSize = fr.spotifeur.presentation.components.SmartImageCompactListTargetSize,
+                                        modifier = Modifier
+                                            .size(48.dp)
+                                            .border(0.75.dp, GlassTokens.SubtleBorderBrush, GlassShapes.xs)
+                                    )
+                                    Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
+                                        Text(
+                                            text = track.title,
+                                            color = GlassTokens.TextPrimary,
+                                            fontWeight = FontWeight.Medium,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                        Text(
+                                            text = track.subtitle,
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = GlassTokens.TextSecondary,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
                                     }
-                                }) { Icon(Icons.Rounded.Add, stringResource(R.string.spotify_playlist_add_suggestion)) }
+                                    GlassCircleIconButton(
+                                        enabled = online && addingSuggestion == null,
+                                        contentDescription = stringResource(R.string.spotify_playlist_add_suggestion),
+                                        size = 38.dp,
+                                        tier = GlassTier.Accent,
+                                        borderBrush = GlassTokens.VioletBorderBrush,
+                                        contentColor = GlassTokens.VioletHighlight,
+                                        onClick = {
+                                            addingSuggestion = track.id
+                                            scope.launch {
+                                                try {
+                                                    model.addSpotifyPlaylistTracks(current, listOf(track))
+                                                    suggestions = suggestions.filterNot { it.id == track.id }
+                                                } catch (cancelled: CancellationException) { throw cancelled }
+                                                catch (failure: Exception) { model.showMessage(failure.message.orEmpty()) }
+                                                finally { addingSuggestion = null }
+                                            }
+                                        }
+                                    ) {
+                                        Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(18.dp))
+                                    }
+                                }
                             }
                         }
                     }
@@ -381,15 +608,26 @@ internal fun Song.matchesPlaylistFilter(query: String): Boolean = fr.spotifeur.u
 
 @Composable
 private fun PlaylistFilterField(value: String, enabled: Boolean, onChange: (String) -> Unit) {
-    androidx.compose.material3.OutlinedTextField(
-        value = value, onValueChange = onChange, enabled = enabled, singleLine = true,
+    GlassTextField(
+        value = value,
+        onValueChange = onChange,
+        enabled = enabled,
+        singleLine = true,
         modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
-        placeholder = { Text(stringResource(R.string.playlist_filter_hint)) },
-        leadingIcon = { Icon(Icons.Rounded.Search, null) },
+        placeholder = stringResource(R.string.playlist_filter_hint),
+        leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null) },
         trailingIcon = if (value.isNotEmpty()) ({
-            IconButton(onClick = { onChange("") }) { Icon(Icons.Rounded.Close, stringResource(R.string.playlist_filter_clear)) }
+            GlassCircleIconButton(
+                onClick = { onChange("") },
+                contentDescription = stringResource(R.string.playlist_filter_clear),
+                size = 30.dp,
+                tier = GlassTier.Subtle,
+                borderBrush = GlassTokens.SubtleBorderBrush
+            ) {
+                Icon(Icons.Rounded.Close, contentDescription = null, modifier = Modifier.size(16.dp))
+            }
         }) else null,
-        shape = androidx.compose.foundation.shape.RoundedCornerShape(50),
+        shape = GlassShapes.pill,
         keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(imeAction = androidx.compose.ui.text.input.ImeAction.Search),
     )
 }

@@ -7,14 +7,15 @@ import android.media.ExifInterface
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.clickable
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
@@ -23,11 +24,34 @@ import fr.spotifeur.R
 import fr.spotifeur.SpotifeurModel
 import fr.spotifeur.data.Music
 import fr.spotifeur.data.PlaylistKind
+import fr.spotifeur.ui.glass.GlassButton
+import fr.spotifeur.ui.glass.GlassCard
+import fr.spotifeur.ui.glass.GlassDialog
+import fr.spotifeur.ui.glass.GlassOutlinedButton
+import fr.spotifeur.ui.glass.GlassShapes
+import fr.spotifeur.ui.glass.GlassSurface
+import fr.spotifeur.ui.glass.GlassTextField
+import fr.spotifeur.ui.glass.GlassTier
+import fr.spotifeur.ui.glass.GlassTokens
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.ByteArrayOutputStream
+
+@Composable
+private fun glassSwitchColors() = SwitchDefaults.colors(
+    checkedThumbColor = GlassTokens.TextOnAccent,
+    checkedTrackColor = GlassTokens.VioletPrimary,
+    uncheckedThumbColor = GlassTokens.TextSecondary,
+    uncheckedTrackColor = Color.White.copy(alpha = 0.14f),
+    uncheckedBorderColor = Color.White.copy(alpha = 0.24f),
+    disabledCheckedThumbColor = GlassTokens.TextSecondary,
+    disabledCheckedTrackColor = GlassTokens.VioletDeep.copy(alpha = 0.5f),
+    disabledUncheckedThumbColor = GlassTokens.TextMuted,
+    disabledUncheckedTrackColor = Color.White.copy(alpha = 0.08f),
+)
 
 /** Creation and editing use the same account form; device-only lists remain available explicitly. */
 @Composable
@@ -44,12 +68,24 @@ internal fun SpotifyPlaylistEditor(
     val scope = rememberCoroutineScope()
     var name by remember { mutableStateOf(playlist?.title.orEmpty()) }
     val discovery by model.discovery.collectAsState()
-    // Without a Spotify account, every new playlist is a multi-service playlist.
-    val signedIn = discovery.spotifyEnabled
+    // Spotify playlist writes require the native Esperanto core; without it, fall back to YouTube Music or multi-service.
+    val signedIn = discovery.spotifyEnabled && (playlist != null || fr.spotifeur.BuildConfig.NATIVE_RUNTIME)
     val google by model.youTubeAccount.collectAsState()
     // A YouTube Music playlist only takes YouTube Music tracks.
     val youTubeAllowed = playlist == null && google != null && (initialItem == null || initialItem.id.startsWith("ytm:"))
-    var destination by remember { mutableStateOf(if (signedIn) PlaylistKind.Spotify else PlaylistKind.MultiService) }
+    val choices = availablePlaylistDestinations(signedIn, youTubeAllowed)
+    var destination by remember {
+        mutableStateOf(
+            defaultPlaylistDestination(
+                signedIn = signedIn,
+                youTubeAllowed = youTubeAllowed,
+                initialItem = initialItem,
+            )
+        )
+    }
+    LaunchedEffect(choices) {
+        destination = coercePlaylistDestination(destination, choices)
+    }
     val local = destination == PlaylistKind.MultiService
     val youTube = destination == PlaylistKind.YouTubeMusic
     var published by remember { mutableStateOf(false) }
@@ -63,76 +99,173 @@ internal fun SpotifyPlaylistEditor(
         catch (cancelled: CancellationException) { throw cancelled }
         catch (failure: Exception) { error = failure.message }
     }
-    AlertDialog(
+    GlassDialog(
         onDismissRequest = { if (!busy) onDismiss() },
-        title = { Text(stringResource(if (playlist == null) R.string.spotify_playlist_new else R.string.spotify_playlist_edit)) },
-        text = {
-            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                OutlinedTextField(name, { name = it.take(100) }, label = { Text(stringResource(R.string.playlist_name)) }, singleLine = true, enabled = !busy)
-                val choices = buildList {
-                    if (signedIn) add(PlaylistKind.Spotify to R.string.spotify_playlist_account)
-                    if (youTubeAllowed) add(PlaylistKind.YouTubeMusic to R.string.youtube_playlist_account)
-                    add(PlaylistKind.MultiService to R.string.spotify_playlist_device)
-                }
-                if (playlist == null && choices.size > 1) choices.forEach { (kind, label) ->
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        RadioButton(destination == kind, { if (!busy) destination = kind }, enabled = !busy)
-                        Text(stringResource(label), Modifier.clickable(enabled = !busy) { destination = kind })
+        title = stringResource(if (playlist == null) R.string.spotify_playlist_new else R.string.spotify_playlist_edit),
+        confirmButton = {
+            GlassButton(
+                enabled = !busy && name.isNotBlank() && (local || knownVisibility),
+                onClick = {
+                    busy = true; error = null
+                    scope.launch {
+                        try {
+                            // Read and normalize the selected image before creating anything remotely.
+                            val jpeg = if (image != null) withContext(Dispatchers.IO) { playlistJpeg(context, checkNotNull(image)) } else null
+                            val tracks = initialItem?.let { model.tracksOf(it) }.orEmpty()
+                            if (local) {
+                                val created = model.localPlaylistStore.create(name.trim())
+                                if (tracks.isNotEmpty()) model.localPlaylistStore.add(created.id, tracks)
+                                if (jpeg != null) model.setLocalPlaylistCover(created.id, jpeg)
+                                val savedMusic = model.localPlaylistStore.get(created.id)?.asMusic() ?: created.asMusic()
+                                onDismiss()
+                                onSaved(savedMusic)
+                            } else if (youTube) {
+                                val savedMusic = model.createYouTubePlaylist(name, tracks, published)
+                                onDismiss()
+                                onSaved(savedMusic)
+                            } else {
+                                val created = if (playlist == null) model.createSpotifyPlaylist(name, tracks, published) else playlist.also {
+                                    if (name.trim() != it.title) model.spotifyPlaylists.rename(it.id, name)
+                                    model.spotifyPlaylists.setPublished(it.id, published)
+                                }
+                                // Record creation immediately: an upload failure must not create a second playlist on retry.
+                                var coverApplied = false
+                                try {
+                                    if (jpeg != null) {
+                                        model.spotifyPlaylists.setCover(created.id, jpeg)
+                                        coverApplied = true
+                                    }
+                                } catch (timeout: TimeoutCancellationException) {
+                                    model.showMessage(timeout.message ?: coverFailure)
+                                } catch (failure: Throwable) {
+                                    if (failure is CancellationException) throw failure
+                                    model.showMessage(coverFailure)
+                                }
+                                if (playlist != null || coverApplied) {
+                                    model.spotifyPlaylistChanged(created.copy(title = name.trim()))
+                                }
+                                onDismiss()
+                                onSaved(created)
+                            }
+                        } catch (timeout: TimeoutCancellationException) {
+                            error = timeout.message ?: saveFailure
+                        } catch (cancelled: CancellationException) {
+                            throw cancelled
+                        } catch (failure: Throwable) {
+                            error = failure.message ?: saveFailure
+                        } finally {
+                            busy = false
+                        }
                     }
-                }
-                if (!youTube) {
-                    if (image != null || playlist?.imageUrl != null) AsyncImage(image ?: playlist?.imageUrl, null, Modifier.size(100.dp))
-                    OutlinedButton(onClick = { picker.launch("image/*") }, enabled = !busy) { Text(stringResource(R.string.spotify_playlist_cover)) }
-                }
-                if (!local) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text(stringResource(if (youTube) R.string.youtube_playlist_public else R.string.spotify_playlist_profile), Modifier.weight(1f))
-                        Switch(published, { published = it }, enabled = !busy && knownVisibility)
-                    }
-                }
-                error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
-                if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
+                },
+            ) {
+                Text(stringResource(R.string.action_save))
             }
         },
-        confirmButton = {
-            TextButton(enabled = !busy && name.isNotBlank() && (local || knownVisibility), onClick = {
-                busy = true; error = null
-                scope.launch {
-                    try {
-                        // Read and normalize the selected image before creating anything remotely.
-                        val jpeg = if (image != null) withContext(Dispatchers.IO) { playlistJpeg(context, checkNotNull(image)) } else null
-                        val tracks = initialItem?.let { model.tracksOf(it) }.orEmpty()
-                        if (local) {
-                            val created = model.localPlaylistStore.create(name.trim())
-                            if (tracks.isNotEmpty()) model.localPlaylistStore.add(created.id, tracks)
-                            if (jpeg != null) model.setLocalPlaylistCover(created.id, jpeg)
-                            onSaved(model.localPlaylistStore.get(created.id)?.asMusic() ?: created.asMusic()); onDismiss()
-                        } else if (youTube) {
-                            onSaved(model.createYouTubePlaylist(name, tracks, published)); onDismiss()
-                        } else {
-                            val created = if (playlist == null) model.createSpotifyPlaylist(name, tracks, published) else playlist.also {
-                                if (name.trim() != it.title) model.spotifyPlaylists.rename(it.id, name)
-                                model.spotifyPlaylists.setPublished(it.id, published)
-                            }
-                            // Record creation immediately: an upload failure must not create a second playlist on retry.
-                            try {
-                                if (jpeg != null) model.spotifyPlaylists.setCover(created.id, jpeg)
-                            } catch (failure: Exception) {
-                                if (failure is CancellationException) throw failure
-                                model.showMessage(coverFailure)
-                            }
-                            model.spotifyPlaylistChanged(created.copy(title = name.trim()))
-                            onSaved(created)
-                            onDismiss()
-                        }
-                    } catch (cancelled: CancellationException) { throw cancelled }
-                    catch (failure: Exception) { error = failure.message ?: saveFailure }
-                    finally { busy = false }
-                }
-            }) { Text(stringResource(R.string.action_save)) }
+        dismissButton = {
+            TextButton(onClick = onDismiss, enabled = !busy) {
+                Text(stringResource(R.string.action_cancel), color = GlassTokens.TextSecondary)
+            }
         },
-        dismissButton = { TextButton(onClick = onDismiss, enabled = !busy) { Text(stringResource(R.string.action_cancel)) } },
-    )
+    ) {
+        Column(
+            modifier = Modifier.fillMaxWidth(),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            GlassTextField(
+                value = name,
+                onValueChange = { name = it.take(100) },
+                label = stringResource(R.string.playlist_name),
+                singleLine = true,
+                enabled = !busy,
+                modifier = Modifier.fillMaxWidth(),
+            )
+            if (playlist == null && choices.size > 1) {
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    choices.forEach { (kind, label) ->
+                        val selected = destination == kind
+                        GlassCard(
+                            onClick = { if (!busy) destination = kind },
+                            enabled = !busy,
+                            shape = GlassShapes.sm,
+                            tier = if (selected) GlassTier.Accent else GlassTier.Subtle,
+                            borderBrush = if (selected) GlassTokens.VioletBorderBrush else GlassTokens.SubtleBorderBrush,
+                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
+                            modifier = Modifier.fillMaxWidth(),
+                        ) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                RadioButton(
+                                    selected = selected,
+                                    onClick = null,
+                                    enabled = !busy,
+                                    colors = RadioButtonDefaults.colors(
+                                        selectedColor = GlassTokens.VioletHighlight,
+                                        unselectedColor = GlassTokens.TextSecondary,
+                                    ),
+                                )
+                                Text(
+                                    text = stringResource(label),
+                                    color = GlassTokens.TextPrimary,
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    modifier = Modifier.padding(start = 6.dp),
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+            if (!youTube) {
+                if (image != null || playlist?.imageUrl != null) {
+                    AsyncImage(
+                        model = image ?: playlist?.imageUrl,
+                        contentDescription = null,
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier
+                            .size(100.dp)
+                            .clip(GlassShapes.md)
+                            .border(1.dp, GlassTokens.SpecularBorderBrush, GlassShapes.md),
+                    )
+                }
+                GlassOutlinedButton(onClick = { picker.launch("image/*") }, enabled = !busy) {
+                    Text(stringResource(R.string.spotify_playlist_cover))
+                }
+            }
+            if (!local) {
+                GlassSurface(
+                    shape = GlassShapes.sm,
+                    tier = GlassTier.Subtle,
+                    borderBrush = GlassTokens.SubtleBorderBrush,
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(
+                            text = stringResource(if (youTube) R.string.youtube_playlist_public else R.string.spotify_playlist_profile),
+                            color = GlassTokens.TextPrimary,
+                            style = MaterialTheme.typography.bodyMedium,
+                            modifier = Modifier.weight(1f),
+                        )
+                        Switch(
+                            checked = published,
+                            onCheckedChange = { published = it },
+                            enabled = !busy && knownVisibility,
+                            colors = glassSwitchColors(),
+                        )
+                    }
+                }
+            }
+            error?.let { Text(it, color = GlassTokens.TextError, style = MaterialTheme.typography.bodySmall) }
+            if (busy) {
+                LinearProgressIndicator(
+                    modifier = Modifier.fillMaxWidth().clip(GlassShapes.pill),
+                    color = GlassTokens.VioletPrimary,
+                    trackColor = Color.White.copy(alpha = 0.12f),
+                )
+            }
+        }
+    }
 }
 
 internal fun playlistJpeg(context: android.content.Context, uri: Uri): ByteArray {
@@ -162,12 +295,38 @@ internal fun playlistJpeg(context: android.content.Context, uri: Uri): ByteArray
     val oriented = if (matrix.isIdentity) bitmap else Bitmap.createBitmap(bitmap, 0, 0, bitmap.width, bitmap.height, matrix, true)
     try {
         val side = minOf(oriented.width, oriented.height)
+        require(side > 0) { "Image illisible." }
         val crop = Bitmap.createBitmap(oriented, (oriented.width - side) / 2, (oriented.height - side) / 2, side, side)
         val square = Bitmap.createScaledBitmap(crop, 640, 640, true)
         return try { ByteArrayOutputStream().also { square.compress(Bitmap.CompressFormat.JPEG, 90, it) }.toByteArray() }
         finally { if (square !== crop) square.recycle(); if (crop !== oriented) crop.recycle() }
     } finally { if (oriented !== bitmap) oriented.recycle(); bitmap.recycle() }
 }
+
+internal fun availablePlaylistDestinations(
+    signedInForCreation: Boolean,
+    youTubeAllowed: Boolean,
+): List<Pair<PlaylistKind, Int>> = buildList {
+    if (signedInForCreation) add(PlaylistKind.Spotify to R.string.spotify_playlist_account)
+    if (youTubeAllowed) add(PlaylistKind.YouTubeMusic to R.string.youtube_playlist_account)
+    add(PlaylistKind.MultiService to R.string.spotify_playlist_device)
+}
+
+internal fun defaultPlaylistDestination(
+    signedIn: Boolean,
+    youTubeAllowed: Boolean,
+    initialItem: Music?,
+): PlaylistKind = when {
+    initialItem?.id?.startsWith("ytm:") == true && youTubeAllowed -> PlaylistKind.YouTubeMusic
+    signedIn -> PlaylistKind.Spotify
+    youTubeAllowed && initialItem != null -> PlaylistKind.YouTubeMusic
+    else -> PlaylistKind.MultiService
+}
+
+internal fun coercePlaylistDestination(
+    current: PlaylistKind,
+    choices: List<Pair<PlaylistKind, Int>>,
+): PlaylistKind = if (choices.any { it.first == current }) current else choices.first().first
 
 /** Name and cover of a multi-service playlist. */
 @Composable
@@ -183,39 +342,79 @@ internal fun LocalPlaylistEditor(model: SpotifeurModel, playlist: Music, onDismi
     var error by remember { mutableStateOf<String?>(null) }
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri -> if (uri != null) { image = uri; removeCover = false } }
     val shown: Any? = image ?: if (removeCover) null else stored?.cover
-    AlertDialog(
+    GlassDialog(
         onDismissRequest = { if (!busy) onDismiss() },
-        title = { Text(stringResource(R.string.spotify_playlist_edit_local)) },
-        text = {
-            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                OutlinedTextField(name, { name = it.take(100) }, label = { Text(stringResource(R.string.playlist_name)) }, singleLine = true, enabled = !busy)
-                if (shown != null) AsyncImage(shown, null, Modifier.size(100.dp))
-                OutlinedButton(onClick = { picker.launch("image/*") }, enabled = !busy) { Text(stringResource(R.string.spotify_playlist_cover)) }
-                if (shown != null) TextButton(onClick = { image = null; removeCover = true }, enabled = !busy) { Text(stringResource(R.string.playlist_cover_remove)) }
-                error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
-                if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
+        title = stringResource(R.string.spotify_playlist_edit_local),
+        confirmButton = {
+            GlassButton(
+                enabled = !busy && name.isNotBlank(),
+                onClick = {
+                    busy = true
+                    scope.launch {
+                        try {
+                            if (name.trim() != playlist.title) model.localPlaylistStore.rename(playlist.id, name)
+                            val picked = image
+                            when {
+                                picked != null -> model.setLocalPlaylistCover(playlist.id, withContext(Dispatchers.IO) { playlistJpeg(context, picked) })
+                                removeCover -> model.setLocalPlaylistCover(playlist.id, null)
+                            }
+                            onDismiss()
+                        } catch (cancelled: CancellationException) { throw cancelled }
+                        catch (failure: Exception) { error = failure.message ?: saveFailure }
+                        finally { busy = false }
+                    }
+                },
+            ) {
+                Text(stringResource(R.string.action_save))
             }
         },
-        confirmButton = {
-            TextButton(enabled = !busy && name.isNotBlank(), onClick = {
-                busy = true
-                scope.launch {
-                    try {
-                        if (name.trim() != playlist.title) model.localPlaylistStore.rename(playlist.id, name)
-                        val picked = image
-                        when {
-                            picked != null -> model.setLocalPlaylistCover(playlist.id, withContext(Dispatchers.IO) { playlistJpeg(context, picked) })
-                            removeCover -> model.setLocalPlaylistCover(playlist.id, null)
-                        }
-                        onDismiss()
-                    } catch (cancelled: CancellationException) { throw cancelled }
-                    catch (failure: Exception) { error = failure.message ?: saveFailure }
-                    finally { busy = false }
-                }
-            }) { Text(stringResource(R.string.action_save)) }
+        dismissButton = {
+            TextButton(onClick = onDismiss, enabled = !busy) {
+                Text(stringResource(R.string.action_cancel), color = GlassTokens.TextSecondary)
+            }
         },
-        dismissButton = { TextButton(onClick = onDismiss, enabled = !busy) { Text(stringResource(R.string.action_cancel)) } },
-    )
+    ) {
+        Column(
+            modifier = Modifier.fillMaxWidth(),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            GlassTextField(
+                value = name,
+                onValueChange = { name = it.take(100) },
+                label = stringResource(R.string.playlist_name),
+                singleLine = true,
+                enabled = !busy,
+                modifier = Modifier.fillMaxWidth(),
+            )
+            if (shown != null) {
+                AsyncImage(
+                    model = shown,
+                    contentDescription = null,
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier
+                        .size(100.dp)
+                        .clip(GlassShapes.md)
+                        .border(1.dp, GlassTokens.SpecularBorderBrush, GlassShapes.md),
+                )
+            }
+            GlassOutlinedButton(onClick = { picker.launch("image/*") }, enabled = !busy) {
+                Text(stringResource(R.string.spotify_playlist_cover))
+            }
+            if (shown != null) {
+                TextButton(onClick = { image = null; removeCover = true }, enabled = !busy) {
+                    Text(stringResource(R.string.playlist_cover_remove), color = GlassTokens.TextError)
+                }
+            }
+            error?.let { Text(it, color = GlassTokens.TextError, style = MaterialTheme.typography.bodySmall) }
+            if (busy) {
+                LinearProgressIndicator(
+                    modifier = Modifier.fillMaxWidth().clip(GlassShapes.pill),
+                    color = GlassTokens.VioletPrimary,
+                    trackColor = Color.White.copy(alpha = 0.12f),
+                )
+            }
+        }
+    }
 }
 
 /** Name and visibility of a playlist on the Google account. YouTube Music sets its cover from the tracks. */
@@ -233,31 +432,75 @@ internal fun YouTubePlaylistEditor(model: SpotifeurModel, playlist: Music, onDis
         catch (cancelled: CancellationException) { throw cancelled }
         catch (failure: Exception) { error = failure.message ?: saveFailure }
     }
-    AlertDialog(
+    GlassDialog(
         onDismissRequest = { if (!busy) onDismiss() },
-        title = { Text(stringResource(R.string.youtube_playlist_edit)) },
-        text = {
-            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                OutlinedTextField(name, { name = it.take(150) }, label = { Text(stringResource(R.string.playlist_name)) }, singleLine = true, enabled = !busy)
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(stringResource(R.string.youtube_playlist_public), Modifier.weight(1f))
-                    Switch(public, { public = it }, enabled = !busy && known)
-                }
-                error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
-                if (busy || !known && error == null) LinearProgressIndicator(Modifier.fillMaxWidth())
+        title = stringResource(R.string.youtube_playlist_edit),
+        confirmButton = {
+            GlassButton(
+                enabled = !busy && known && name.isNotBlank(),
+                onClick = {
+                    busy = true; error = null
+                    scope.launch {
+                        try { model.editYouTubePlaylist(playlist, name, public); onDismiss() }
+                        catch (cancelled: CancellationException) { throw cancelled }
+                        catch (failure: Exception) { error = failure.message ?: saveFailure }
+                        finally { busy = false }
+                    }
+                },
+            ) {
+                Text(stringResource(R.string.action_save))
             }
         },
-        confirmButton = {
-            TextButton(enabled = !busy && known && name.isNotBlank(), onClick = {
-                busy = true; error = null
-                scope.launch {
-                    try { model.editYouTubePlaylist(playlist, name, public); onDismiss() }
-                    catch (cancelled: CancellationException) { throw cancelled }
-                    catch (failure: Exception) { error = failure.message ?: saveFailure }
-                    finally { busy = false }
-                }
-            }) { Text(stringResource(R.string.action_save)) }
+        dismissButton = {
+            TextButton(onClick = onDismiss, enabled = !busy) {
+                Text(stringResource(R.string.action_cancel), color = GlassTokens.TextSecondary)
+            }
         },
-        dismissButton = { TextButton(onClick = onDismiss, enabled = !busy) { Text(stringResource(R.string.action_cancel)) } },
-    )
+    ) {
+        Column(
+            modifier = Modifier.fillMaxWidth(),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            GlassTextField(
+                value = name,
+                onValueChange = { name = it.take(150) },
+                label = stringResource(R.string.playlist_name),
+                singleLine = true,
+                enabled = !busy,
+                modifier = Modifier.fillMaxWidth(),
+            )
+            GlassSurface(
+                shape = GlassShapes.sm,
+                tier = GlassTier.Subtle,
+                borderBrush = GlassTokens.SubtleBorderBrush,
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        text = stringResource(R.string.youtube_playlist_public),
+                        color = GlassTokens.TextPrimary,
+                        style = MaterialTheme.typography.bodyMedium,
+                        modifier = Modifier.weight(1f),
+                    )
+                    Switch(
+                        checked = public,
+                        onCheckedChange = { public = it },
+                        enabled = !busy && known,
+                        colors = glassSwitchColors(),
+                    )
+                }
+            }
+            error?.let { Text(it, color = GlassTokens.TextError, style = MaterialTheme.typography.bodySmall) }
+            if (busy || !known && error == null) {
+                LinearProgressIndicator(
+                    modifier = Modifier.fillMaxWidth().clip(GlassShapes.pill),
+                    color = GlassTokens.VioletPrimary,
+                    trackColor = Color.White.copy(alpha = 0.12f),
+                )
+            }
+        }
+    }
 }

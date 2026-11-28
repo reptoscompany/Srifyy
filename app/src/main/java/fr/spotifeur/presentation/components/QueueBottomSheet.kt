@@ -16,7 +16,22 @@ import androidx.compose.animation.core.animateIntAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import fr.spotifeur.ui.glass.GlassBackdrop
+import fr.spotifeur.ui.glass.GlassButton
+import fr.spotifeur.ui.glass.GlassEmptyState
+import fr.spotifeur.ui.glass.GlassShapes
+import fr.spotifeur.ui.glass.GlassSurface
+import fr.spotifeur.ui.glass.GlassTextField
+import fr.spotifeur.ui.glass.GlassTier
+import fr.spotifeur.ui.glass.GlassMotionSpecs
+import fr.spotifeur.ui.glass.GlassMotionSprings
+import fr.spotifeur.ui.glass.GlassTokens
+import fr.spotifeur.ui.glass.GlassTypography
+import fr.spotifeur.ui.glass.LocalGlassMotion
+import fr.spotifeur.ui.glass.rememberGlassBlurEnabled
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -112,7 +127,6 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -136,6 +150,7 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.core.view.HapticFeedbackConstantsCompat
 import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
@@ -702,6 +717,8 @@ fun QueueBottomSheet(
             }
         }
 
+    val sheetFillColor = GlassTokens.FillSheetFallback
+
     Surface(
         modifier = modifier
             .graphicsLayer {
@@ -739,10 +756,11 @@ fun QueueBottomSheet(
                     scaleY = 1f
                     translationY = 0f
                 }
-            },
+            }
+            .border(1.dp, GlassTokens.SpecularBorderBrush, shape),
         shape = shape,
-        tonalElevation = tonalElevation,
-        color = colors.surfaceContainer,
+        tonalElevation = 0.dp,
+        color = sheetFillColor,
     ) {
         Box(
             modifier = Modifier.fillMaxSize()
@@ -779,14 +797,15 @@ fun QueueBottomSheet(
 
                 if (displaySongCount == 0) {
                     Box(
-                        modifier         = Modifier
+                        modifier = Modifier
                             .fillMaxWidth()
-                            .padding(32.dp),
+                            .padding(24.dp),
                         contentAlignment = Alignment.Center
                     ) {
-                        Text(
-                            stringResource(R.string.queue_empty_label),
-                            color = colors.onSurface
+                        GlassEmptyState(
+                            title = stringResource(R.string.queue_next_up_label),
+                            subtitle = stringResource(R.string.queue_empty_label),
+                            icon = Icons.AutoMirrored.Rounded.QueueMusic,
                         )
                     }
                 } else {
@@ -801,9 +820,10 @@ fun QueueBottomSheet(
                                 .fillMaxSize()
                                 .clip(shape = queueListShape)
                                 .background(
-                                    color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                                    color = GlassTokens.CanvasObsidian.copy(alpha = 0.72f),
                                     shape = queueListShape
                                 )
+                                .border(0.75.dp, GlassTokens.SubtleBorderBrush, queueListShape)
                                 .then(
                                     if (isReordering || reorderHandleInUse) {
                                         Modifier
@@ -866,14 +886,19 @@ fun QueueBottomSheet(
                                     val firstFromList = queuedCount > 0 && queueIndex == currentSongIndex + queuedCount + 1
                                     Column(Modifier.fillMaxWidth()) {
                                     if (firstQueued || firstFromList) Column(Modifier.fillMaxWidth().padding(top = if (firstFromList) 6.dp else 0.dp)) {
-                                        if (firstFromList) androidx.compose.material3.HorizontalDivider(
-                                            Modifier.padding(horizontal = 12.dp, vertical = 4.dp), color = MaterialTheme.colorScheme.outlineVariant,
+                                        if (firstFromList) Box(
+                                            Modifier
+                                                .fillMaxWidth()
+                                                .padding(horizontal = 14.dp, vertical = 4.dp)
+                                                .height(1.dp)
+                                                .background(GlassTokens.SubtleBorderBrush)
                                         )
                                         Text(
                                             if (firstQueued) stringResource(R.string.queue_section_queued)
                                             else stringResource(R.string.queue_section_next_from, currentQueueSourceName.ifBlank { stringResource(R.string.queue_source_fallback_label) }),
                                             Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
-                                            style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary,
+                                            style = MaterialTheme.typography.labelLarge,
+                                            color = GlassTokens.VioletHighlight,
                                             maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
                                         )
                                     }
@@ -940,6 +965,9 @@ fun QueueBottomSheet(
 
                         ExpressiveScrollBar(
                             listState = listState,
+                            thickness = 5.dp,
+                            thumbColor = GlassTokens.VioletHighlight.copy(alpha = 0.72f),
+                            trackColor = Color.White.copy(alpha = 0.12f),
                             modifier = Modifier
                                 .align(Alignment.CenterEnd)
                                 .padding(
@@ -990,7 +1018,21 @@ fun QueueBottomSheet(
                     MediumFloatingActionButton(
                         modifier = Modifier
                             .fillMaxHeight()
-                            .aspectRatio(1f),
+                            .aspectRatio(1f)
+                            .border(
+                                width = 1.dp,
+                                brush = GlassTokens.SpecularBorderBrush,
+                                shape = AbsoluteSmoothCornerShape(
+                                    cornerRadiusTR = 50.dp,
+                                    smoothnessAsPercentTR = 60,
+                                    cornerRadiusTL = 8.dp,
+                                    smoothnessAsPercentTL = 60,
+                                    cornerRadiusBR = 50.dp,
+                                    smoothnessAsPercentBR = 60,
+                                    cornerRadiusBL = 8.dp,
+                                    smoothnessAsPercentBL = 60
+                                )
+                            ),
                         onClick = { isFabExpanded = !isFabExpanded },
                         shape = AbsoluteSmoothCornerShape(
                             cornerRadiusTR = 50.dp,
@@ -1002,8 +1044,8 @@ fun QueueBottomSheet(
                             cornerRadiusBL = 8.dp,
                             smoothnessAsPercentBL = 60
                         ),
-                        containerColor = MaterialTheme.colorScheme.tertiaryContainer,
-                        contentColor = MaterialTheme.colorScheme.onTertiaryContainer,
+                        containerColor = GlassTokens.FillElevatedFallback,
+                        contentColor = GlassTokens.TextPrimary,
                         elevation = FloatingActionButtonDefaults.elevation(0.dp)
                     ) {
                         Icon(
@@ -1022,7 +1064,7 @@ fun QueueBottomSheet(
                         modifier = Modifier
                             .matchParentSize()
                             .zIndex(20f)
-                            .background(MaterialTheme.colorScheme.scrim.copy(alpha = 0.55f))
+                            .background(Color.Black.copy(alpha = 0.6f))
                             .clickable(
                                 interactionSource = remember { MutableInteractionSource() },
                                 indication = null
@@ -1044,7 +1086,7 @@ fun QueueBottomSheet(
                                 brush = Brush.verticalGradient(
                                     listOf(
                                         Color.Transparent,
-                                        MaterialTheme.colorScheme.surfaceContainerLowest
+                                        GlassTokens.CanvasBlack
                                     )
                                 )
                             )
@@ -1065,8 +1107,9 @@ fun QueueBottomSheet(
                                 QueueToolbarMenuButton(
                                     text = stringResource(R.string.queue_action_locate_current_song),
                                     icon = Icons.Rounded.MyLocation,
-                                    containerColor = MaterialTheme.colorScheme.tertiaryContainer,
-                                    contentColor = MaterialTheme.colorScheme.onTertiaryContainer,
+                                    containerColor = GlassTokens.FillAccentFallback,
+                                    contentColor = GlassTokens.TextPrimary,
+                                    borderBrush = GlassTokens.VioletBorderBrush,
                                     onClick = {
                                         isFabExpanded = false
                                         queueCoroutineScope.launch {
@@ -1083,8 +1126,9 @@ fun QueueBottomSheet(
                             QueueToolbarMenuButton(
                                 text = stringResource(R.string.queue_action_clear_queue),
                                 icon = Icons.Filled.ClearAll,
-                                containerColor = MaterialTheme.colorScheme.errorContainer,
-                                contentColor = MaterialTheme.colorScheme.onErrorContainer,
+                                containerColor = GlassTokens.FillErrorFallback,
+                                contentColor = GlassTokens.TextError,
+                                borderBrush = GlassTokens.ErrorBorderBrush,
                                 onClick = {
                                     isFabExpanded = false
                                     showClearQueueDialog = true
@@ -1112,10 +1156,11 @@ fun QueueBottomSheet(
                 exit = fadeOut() + slideOutVertically(targetOffsetY = { it })
             ) {
                 Surface(
-                    shape = RoundedCornerShape(16.dp),
-                    color = colors.inverseSurface,
-                    tonalElevation = 6.dp,
-                    shadowElevation = 6.dp
+                    shape = GlassShapes.md,
+                    color = GlassTokens.FillElevatedFallback,
+                    tonalElevation = 0.dp,
+                    shadowElevation = 0.dp,
+                    modifier = Modifier.border(1.dp, GlassTokens.SpecularBorderBrush, GlassShapes.md)
                 ) {
                     Row(
                         modifier = Modifier.padding(start = 16.dp, top = 4.dp, bottom = 4.dp, end = 4.dp),
@@ -1124,7 +1169,7 @@ fun QueueBottomSheet(
                         Text(
                             text = queueUndoBarState.removedSongTitle,
                             style = MaterialTheme.typography.bodyMedium,
-                            color = colors.inverseOnSurface,
+                            color = GlassTokens.TextPrimary,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                             modifier = Modifier.weight(1f, fill = false)
@@ -1133,14 +1178,14 @@ fun QueueBottomSheet(
                         Text(
                             text = stringResource(R.string.queue_song_removed),
                             style = MaterialTheme.typography.bodyMedium,
-                            color = colors.inverseOnSurface.copy(alpha = 0.7f),
+                            color = GlassTokens.TextSecondary,
                         )
                         TextButton(
                             onClick = { viewModel.undoRemoveSongFromQueue() }
                         ) {
                             Text(
                                 text = stringResource(R.string.common_undo),
-                                color = colors.inversePrimary,
+                                color = GlassTokens.VioletHighlight,
                                 fontWeight = FontWeight.Bold
                             )
                         }
@@ -1167,10 +1212,9 @@ fun QueueBottomSheet(
         }
 
         if (showClearQueueDialog) {
-            AlertDialog(
+            fr.spotifeur.ui.glass.GlassDialog(
                 onDismissRequest = { showClearQueueDialog = false },
-                title = { Text(stringResource(R.string.queue_dialog_clear_queue_title)) },
-                text = { Text(stringResource(R.string.queue_dialog_clear_queue_message)) },
+                title = stringResource(R.string.queue_dialog_clear_queue_title),
                 confirmButton = {
                     TextButton(
                         onClick = {
@@ -1178,17 +1222,32 @@ fun QueueBottomSheet(
                             showClearQueueDialog = false
                         }
                     ) {
-                        Text(stringResource(R.string.common_clear), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text(
+                            stringResource(R.string.common_clear),
+                            color = GlassTokens.TextError,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
                     }
                 },
                 dismissButton = {
                     TextButton(
                         onClick = { showClearQueueDialog = false }
                     ) {
-                        Text(stringResource(R.string.common_cancel), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text(
+                            stringResource(R.string.common_cancel),
+                            color = GlassTokens.TextSecondary,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
                     }
                 }
-            )
+            ) {
+                Text(
+                    stringResource(R.string.queue_dialog_clear_queue_message),
+                    color = GlassTokens.TextSecondary,
+                )
+            }
         }
     }
 }
@@ -1200,16 +1259,19 @@ private fun QueueToolbarMenuButton(
     icon: ImageVector,
     containerColor: Color,
     contentColor: Color,
+    borderBrush: Brush = GlassTokens.SpecularBorderBrush,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val haptic = LocalHapticFeedback.current
+    val buttonShape = GlassShapes.md
 
     Surface(
         modifier = modifier
             .widthIn(min = 184.dp, max = 260.dp)
             .heightIn(min = 48.dp)
             .wrapContentWidth()
+            .border(1.dp, borderBrush, buttonShape)
             .clickable(
                 indication = null,
                 interactionSource = remember { MutableInteractionSource() }
@@ -1217,10 +1279,10 @@ private fun QueueToolbarMenuButton(
                 haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                 onClick()
             },
-        shape = RoundedCornerShape(18.dp),
+        shape = buttonShape,
         color = containerColor,
-        tonalElevation = 8.dp,
-        shadowElevation = 8.dp
+        tonalElevation = 0.dp,
+        shadowElevation = 0.dp
     ) {
         Row(
             modifier = Modifier
@@ -1235,7 +1297,7 @@ private fun QueueToolbarMenuButton(
             )
             Text(
                 text = text,
-                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
+                style = GlassTypography.cardTitle,
                 color = contentColor
             )
         }
@@ -1255,8 +1317,6 @@ private fun QueueHeaderSection(
     onLocateCurrentSong: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
-    val colors = MaterialTheme.colorScheme
-
     Column(
         modifier = modifier
             .fillMaxWidth()
@@ -1269,7 +1329,7 @@ private fun QueueHeaderSection(
                 .width(42.dp)
                 .height(4.dp)
                 .clip(CircleShape)
-                .background(colors.onSurface.copy(alpha = 0.14f))
+                .background(Color.White.copy(alpha = 0.28f))
         )
 
         Column(
@@ -1320,11 +1380,8 @@ private fun QueueHeader(
                     onLocateCurrentSong()
                 },
                 text = stringResource(R.string.queue_next_up_label),
-                style = MaterialTheme.typography.headlineLarge.copy(
-                    fontFamily = GoogleSansRounded,
-                    fontWeight = FontWeight.SemiBold
-                ),
-                color = MaterialTheme.colorScheme.onSurface
+                style = GlassTypography.displayGreeting.copy(fontSize = 28.sp),
+                color = GlassTokens.TextPrimary
             )
             Text(
                 text = when {
@@ -1335,8 +1392,8 @@ private fun QueueHeader(
                         queueCount
                     )
                 },
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
+                style = GlassTypography.cardSubtitle,
+                color = GlassTokens.TextSecondary
             )
         }
         QueueSourceBadge(
@@ -1351,13 +1408,11 @@ private fun QueueSourceBadge(
     queueSourceName: String,
     modifier: Modifier = Modifier
 ) {
-    val colors = MaterialTheme.colorScheme
-    Surface(
+    GlassSurface(
         modifier = modifier.widthIn(max = 190.dp),
-        shape = CircleShape,
-        color = colors.surfaceContainerHighest.copy(alpha = 0.88f),
-        tonalElevation = 0.dp,
-        shadowElevation = 0.dp
+        shape = GlassShapes.pill,
+        tier = GlassTier.Standard,
+        borderBrush = GlassTokens.SpecularBorderBrush,
     ) {
         Row(
             modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
@@ -1368,12 +1423,12 @@ private fun QueueSourceBadge(
                 imageVector = Icons.AutoMirrored.Rounded.QueueMusic,
                 contentDescription = null,
                 modifier = Modifier.size(18.dp),
-                tint = colors.onSurfaceVariant
+                tint = GlassTokens.VioletHighlight
             )
             Text(
                 text = queueSourceName.ifBlank { stringResource(R.string.queue_source_fallback_label) },
-                style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Medium),
-                color = colors.onSurfaceVariant,
+                style = GlassTypography.chipLabel,
+                color = GlassTokens.TextPrimary,
                 overflow = TextOverflow.Ellipsis,
                 maxLines = 1
             )
@@ -1392,27 +1447,30 @@ private fun QueueControlsToolbar(
     modifier: Modifier = Modifier
 ) {
     val activeColors = IconButtonDefaults.filledIconButtonColors(
-        containerColor = MaterialTheme.colorScheme.primary,
-        contentColor = MaterialTheme.colorScheme.onPrimary
+        containerColor = GlassTokens.FillAccent,
+        contentColor = GlassTokens.VioletHighlight
     )
     val inactiveColors = IconButtonDefaults.filledTonalIconButtonColors(
-        containerColor = MaterialTheme.colorScheme.surfaceContainer,
-        contentColor = MaterialTheme.colorScheme.onSurfaceVariant
+        containerColor = GlassTokens.FillSubtle,
+        contentColor = GlassTokens.TextSecondary
+    )
+    val toolbarShape = AbsoluteSmoothCornerShape(
+        cornerRadiusTR = 8.dp,
+        smoothnessAsPercentTR = 60,
+        cornerRadiusTL = 50.dp,
+        smoothnessAsPercentTL = 60,
+        cornerRadiusBR = 8.dp,
+        smoothnessAsPercentBR = 60,
+        cornerRadiusBL = 50.dp,
+        smoothnessAsPercentBL = 60
     )
 
     Surface(
-        modifier = modifier.fillMaxHeight(),
-        shape = AbsoluteSmoothCornerShape(
-            cornerRadiusTR = 8.dp,
-            smoothnessAsPercentTR = 60,
-            cornerRadiusTL = 50.dp,
-            smoothnessAsPercentTL = 60,
-            cornerRadiusBR = 8.dp,
-            smoothnessAsPercentBR = 60,
-            cornerRadiusBL = 50.dp,
-            smoothnessAsPercentBL = 60
-        ),
-        color = MaterialTheme.colorScheme.surfaceContainerHighest,
+        modifier = modifier
+            .fillMaxHeight()
+            .border(1.dp, GlassTokens.SpecularBorderBrush, toolbarShape),
+        shape = toolbarShape,
+        color = GlassTokens.FillElevatedFallback,
         shadowElevation = 0.dp
     ) {
         Row(
@@ -1423,7 +1481,9 @@ private fun QueueControlsToolbar(
             FilledTonalIconButton(
                 onClick = onToggleShuffle,
                 colors = if (isShuffleOn) activeColors else inactiveColors,
-                modifier = Modifier.size(48.dp)
+                modifier = Modifier
+                    .size(48.dp)
+                    .then(if (isShuffleOn) Modifier.border(1.dp, GlassTokens.VioletBorderBrush, CircleShape) else Modifier)
             ) {
                 Icon(
                     imageVector = Icons.Rounded.Shuffle,
@@ -1434,7 +1494,9 @@ private fun QueueControlsToolbar(
             FilledTonalIconButton(
                 onClick = onToggleRepeat,
                 colors = if (repeatMode != Player.REPEAT_MODE_OFF) activeColors else inactiveColors,
-                modifier = Modifier.size(48.dp)
+                modifier = Modifier
+                    .size(48.dp)
+                    .then(if (repeatMode != Player.REPEAT_MODE_OFF) Modifier.border(1.dp, GlassTokens.VioletBorderBrush, CircleShape) else Modifier)
             ) {
                 val repeatIcon = when (repeatMode) {
                     Player.REPEAT_MODE_ONE -> Icons.Rounded.RepeatOne
@@ -1449,7 +1511,9 @@ private fun QueueControlsToolbar(
             FilledTonalIconButton(
                 onClick = onTimerClick,
                 colors = if (isTimerActive.value) activeColors else inactiveColors,
-                modifier = Modifier.size(48.dp)
+                modifier = Modifier
+                    .size(48.dp)
+                    .then(if (isTimerActive.value) Modifier.border(1.dp, GlassTokens.VioletBorderBrush, CircleShape) else Modifier)
             ) {
                 Icon(
                     imageVector = Icons.Rounded.Timer,
@@ -1524,29 +1588,30 @@ fun SaveQueueAsPlaylistSheet(
     ) {
         Scaffold(
                 modifier = Modifier.fillMaxSize(),
-                containerColor = MaterialTheme.colorScheme.surface,
+                containerColor = GlassTokens.CanvasBlack,
                 contentWindowInsets = WindowInsets.safeDrawing,
                 topBar = {
-                    Column {
+                    Column(Modifier.background(GlassTokens.CanvasObsidian)) {
                         MediumTopAppBar(
                             title = {
                                 Text(
                                     modifier = Modifier.padding(start = 4.dp),
                                     text = stringResource(R.string.queue_save_as_playlist_sheet_title),
-                                    style = MaterialTheme.typography.headlineMedium,
-                                    fontFamily = GoogleSansRounded,
-                                    fontWeight = FontWeight.SemiBold,
+                                    style = GlassTypography.sheetTitle,
+                                    color = GlassTokens.TextPrimary,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis
                                 )
                             },
                             navigationIcon = {
                                 FilledTonalIconButton(
-                                    modifier = Modifier.padding(start = 8.dp),
+                                    modifier = Modifier
+                                        .padding(start = 8.dp)
+                                        .border(1.dp, GlassTokens.SpecularBorderBrush, CircleShape),
                                     onClick = { onDismiss() },
                                     colors = IconButtonDefaults.filledTonalIconButtonColors(
-                                        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-                                        contentColor = MaterialTheme.colorScheme.onSurface
+                                        containerColor = GlassTokens.FillElevated,
+                                        contentColor = GlassTokens.TextPrimary
                                     )
                                 ) {
                                     Icon(Icons.Rounded.Close, contentDescription = stringResource(R.string.common_close))
@@ -1554,22 +1619,28 @@ fun SaveQueueAsPlaylistSheet(
                             },
                             actions = {
                                 val animatedContainerColor by animateColorAsState(
-                                    targetValue = if (allSelected) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.surfaceContainerHigh,
+                                    targetValue = if (allSelected) GlassTokens.FillAccent else GlassTokens.FillSubtle,
                                     label = "selectBtnContainer"
                                 )
                                 val animatedContentColor by animateColorAsState(
-                                    targetValue = if (allSelected) MaterialTheme.colorScheme.onTertiary else MaterialTheme.colorScheme.onSurface,
+                                    targetValue = if (allSelected) GlassTokens.VioletHighlight else GlassTokens.TextPrimary,
                                     label = "selectBtnContent"
                                 )
                                 val animatedCornerPercent by animateIntAsState(
-                                    targetValue = if (allSelected) 50 else 15,
+                                    targetValue = if (allSelected) 50 else 22,
                                     label = "selectBtnShape"
                                 )
+                                val selectBtnShape = RoundedCornerShape(animatedCornerPercent)
 
                                 Surface(
                                     modifier = Modifier
                                         .padding(end = 12.dp)
                                         .height(40.dp)
+                                        .border(
+                                            1.dp,
+                                            if (allSelected) GlassTokens.VioletBorderBrush else GlassTokens.SubtleBorderBrush,
+                                            selectBtnShape
+                                        )
                                         .clickable {
                                             if (allSelected) {
                                                 selectedSongIds.keys.forEach {
@@ -1581,7 +1652,7 @@ fun SaveQueueAsPlaylistSheet(
                                                 }
                                             }
                                         },
-                                    shape = RoundedCornerShape(animatedCornerPercent),
+                                    shape = selectBtnShape,
                                     color = animatedContainerColor,
                                     contentColor = animatedContentColor
                                 ) {
@@ -1601,50 +1672,45 @@ fun SaveQueueAsPlaylistSheet(
                                             } else {
                                                 stringResource(R.string.common_select_all)
                                             },
-                                            style = MaterialTheme.typography.labelLarge,
+                                            style = GlassTypography.chipLabel,
                                             fontWeight = FontWeight.Bold
                                         )
                                     }
                                 }
                             },
                             colors = TopAppBarDefaults.topAppBarColors(
-                                containerColor = MaterialTheme.colorScheme.surface,
-                                scrolledContainerColor = MaterialTheme.colorScheme.surface
+                                containerColor = GlassTokens.CanvasObsidian,
+                                scrolledContainerColor = GlassTokens.CanvasObsidian
                             )
                         )
                         Column(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .background(MaterialTheme.colorScheme.surface)
+                                .background(GlassTokens.CanvasObsidian)
                                 .padding(horizontal = 16.dp, vertical = 8.dp),
                             verticalArrangement = Arrangement.spacedBy(12.dp)
                         ) {
-                            OutlinedTextField(
-                                value = playlistName,
-                                onValueChange = { playlistName = it },
-                                label = { Text(stringResource(R.string.queue_save_as_playlist_name_label)) },
+                            GlassTextField(
+                                value = playlistName.text,
+                                onValueChange = {
+                                    playlistName = TextFieldValue(it, selection = TextRange(it.length))
+                                },
+                                label = stringResource(R.string.queue_save_as_playlist_name_label),
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .focusRequester(focusRequester),
-                                shape = RoundedCornerShape(16.dp),
-                                singleLine = true,
-                                colors = TextFieldDefaults.colors(
-                                    focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerLow,
-                                    unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerLow,
-                                    disabledContainerColor = MaterialTheme.colorScheme.surfaceContainerLow,
-                                    focusedIndicatorColor = MaterialTheme.colorScheme.primary,
-                                    unfocusedIndicatorColor = Color.Transparent,
-                                )
+                                shape = GlassShapes.md,
                             )
 
-                            OutlinedTextField(
+                            GlassTextField(
                                 value = searchQuery,
                                 onValueChange = { searchQuery = it },
-                                placeholder = { Text(stringResource(R.string.queue_save_as_playlist_search_placeholder)) },
+                                placeholder = stringResource(R.string.queue_save_as_playlist_search_placeholder),
                                 leadingIcon = {
                                     Icon(
                                         Icons.Rounded.Search,
-                                        contentDescription = null
+                                        contentDescription = null,
+                                        tint = GlassTokens.TextSecondary
                                     )
                                 },
                                 trailingIcon = {
@@ -1652,25 +1718,21 @@ fun SaveQueueAsPlaylistSheet(
                                         IconButton(onClick = { searchQuery = "" }) {
                                             Icon(
                                                 Icons.Filled.Clear,
-                                                contentDescription = stringResource(R.string.common_clear_search)
+                                                contentDescription = stringResource(R.string.common_clear_search),
+                                                tint = GlassTokens.TextSecondary
                                             )
                                         }
                                     }
                                 },
                                 modifier = Modifier.fillMaxWidth(),
-                                shape = CircleShape,
-                                singleLine = true,
-                                colors = TextFieldDefaults.colors(
-                                    focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-                                    unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-                                    disabledContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-                                    focusedIndicatorColor = Color.Transparent,
-                                    unfocusedIndicatorColor = Color.Transparent,
-                                )
+                                shape = GlassShapes.pill,
                             )
                         }
-                        HorizontalDivider(
-                            color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f)
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(1.dp)
+                                .background(GlassTokens.SubtleBorderBrush)
                         )
                     }
                 },
@@ -1682,12 +1744,11 @@ fun SaveQueueAsPlaylistSheet(
                             .windowInsetsPadding(WindowInsets.navigationBars)
                             .padding(16.dp)
                     ) {
-                        Surface(
+                        GlassSurface(
                             modifier = Modifier.fillMaxWidth(),
-                            tonalElevation = 6.dp,
-                            shadowElevation = 4.dp,
-                            shape = CircleShape,
-                            color = MaterialTheme.colorScheme.secondaryContainer
+                            shape = GlassShapes.pill,
+                            tier = GlassTier.Elevated,
+                            borderBrush = GlassTokens.SpecularBorderBrush,
                         ) {
                             Row(
                                 modifier = Modifier
@@ -1707,8 +1768,8 @@ fun SaveQueueAsPlaylistSheet(
                                             selectedSongIds.count { it.value },
                                             selectedSongIds.count { it.value }
                                         ),
-                                        style = MaterialTheme.typography.labelLarge,
-                                        color = MaterialTheme.colorScheme.onSecondaryContainer
+                                        style = GlassTypography.chipLabel,
+                                        color = GlassTokens.TextPrimary
                                     )
                                     Text(
                                         text = if (playlistName.text.isNotBlank()) {
@@ -1719,16 +1780,14 @@ fun SaveQueueAsPlaylistSheet(
                                         } else {
                                             stringResource(R.string.queue_save_as_playlist_name_placeholder)
                                         },
-                                        style = MaterialTheme.typography.bodySmall,
+                                        style = GlassTypography.cardSubtitle,
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis,
-                                        color = MaterialTheme.colorScheme.onSecondaryContainer.copy(
-                                            alpha = 0.8f
-                                        )
+                                        color = GlassTokens.TextSecondary
                                     )
                                 }
 
-                                Button(
+                                GlassButton(
                                     onClick = {
                                         if (hasSelection) {
                                             val finalName =
@@ -1741,20 +1800,14 @@ fun SaveQueueAsPlaylistSheet(
                                         }
                                     },
                                     enabled = hasSelection,
-                                    modifier = Modifier.height(48.dp),
-                                    shape = CircleShape,
-                                    colors = androidx.compose.material3.ButtonDefaults.buttonColors(
-                                        containerColor = MaterialTheme.colorScheme.primary,
-                                        contentColor = MaterialTheme.colorScheme.onPrimary
-                                    ),
-                                    contentPadding = PaddingValues(horizontal = 20.dp)
+                                    shape = GlassShapes.pill,
+                                    contentPadding = PaddingValues(horizontal = 20.dp, vertical = 10.dp)
                                 ) {
                                     Icon(
                                         Icons.Rounded.Check,
                                         contentDescription = null,
                                         modifier = Modifier.size(18.dp)
                                     )
-                                    Spacer(Modifier.width(8.dp))
                                     Text(stringResource(R.string.common_save))
                                 }
                             }
@@ -1776,48 +1829,42 @@ fun SaveQueueAsPlaylistSheet(
                 ) {
                     if (filteredSongs.isEmpty()) {
                         item {
-                            Column(
+                            GlassEmptyState(
+                                title = stringResource(R.string.search_nothing_found),
+                                subtitle = stringResource(
+                                    R.string.queue_save_as_playlist_search_no_match,
+                                    searchQuery
+                                ),
+                                icon = Icons.Rounded.Search,
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .padding(vertical = 48.dp),
-                                horizontalAlignment = Alignment.CenterHorizontally,
-                                verticalArrangement = Arrangement.spacedBy(12.dp)
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Rounded.Search,
-                                    contentDescription = null,
-                                    tint = MaterialTheme.colorScheme.primary.copy(alpha = 0.6f),
-                                    modifier = Modifier.size(48.dp)
-                                )
-                                Text(
-                                    text = stringResource(
-                                        R.string.queue_save_as_playlist_search_no_match,
-                                        searchQuery
-                                    ),
-                                    style = MaterialTheme.typography.bodyLarge,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                            }
+                                    .padding(vertical = 24.dp),
+                            )
                         }
                     } else {
                         items(filteredSongs, key = { it.id }) { song ->
+                            val isSongChecked = selectedSongIds[song.id] ?: false
                             Row(
                                 Modifier
                                     .fillMaxWidth()
                                     .clip(CircleShape)
                                     .clickable {
-                                        val currentSelection = selectedSongIds[song.id] ?: false
-                                        selectedSongIds[song.id] = !currentSelection
+                                        selectedSongIds[song.id] = !isSongChecked
                                     }
                                     .background(
-                                        color = MaterialTheme.colorScheme.surfaceContainerLowest,
+                                        color = if (isSongChecked) GlassTokens.FillAccent else GlassTokens.FillSubtle,
+                                        shape = CircleShape
+                                    )
+                                    .border(
+                                        width = if (isSongChecked) 1.dp else 0.75.dp,
+                                        brush = if (isSongChecked) GlassTokens.VioletBorderBrush else GlassTokens.SubtleBorderBrush,
                                         shape = CircleShape
                                     )
                                     .padding(horizontal = 10.dp, vertical = 8.dp),
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 Checkbox(
-                                    checked = selectedSongIds[song.id] ?: false,
+                                    checked = isSongChecked,
                                     onCheckedChange = { isChecked ->
                                         selectedSongIds[song.id] = isChecked
                                     }
@@ -1826,7 +1873,7 @@ fun SaveQueueAsPlaylistSheet(
                                     modifier = Modifier
                                         .size(36.dp)
                                         .background(
-                                            MaterialTheme.colorScheme.surfaceVariant,
+                                            GlassTokens.CharcoalSurface,
                                             CircleShape
                                         )
                                 ) {
@@ -1840,10 +1887,17 @@ fun SaveQueueAsPlaylistSheet(
                                 }
                                 Spacer(Modifier.width(16.dp))
                                 Column {
-                                    Text(song.title, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                    Text(
+                                        song.title,
+                                        color = GlassTokens.TextPrimary,
+                                        style = GlassTypography.cardTitle,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
                                     Text(
                                         song.displayArtist,
-                                        style = MaterialTheme.typography.bodySmall,
+                                        style = GlassTypography.cardSubtitle,
+                                        color = GlassTokens.TextSecondary,
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis
                                     )
@@ -1876,9 +1930,11 @@ fun QueuePlaylistSongItem(
     isFromPlaylist: Boolean
 ) {
     val colors = MaterialTheme.colorScheme
+    val motion = LocalGlassMotion.current
 
     val cornerRadius by animateDpAsState(
         targetValue = if (isCurrentSong) 60.dp else 22.dp,
+        animationSpec = motion.spec(GlassMotionSprings.standard()),
         label = "cornerRadiusAnimation"
     )
 
@@ -1886,21 +1942,27 @@ fun QueuePlaylistSongItem(
 
     val albumCornerRadius by animateDpAsState(
         targetValue = if (isCurrentSong) 60.dp else 8.dp,
-        label = "cornerRadiusAnimation"
+        animationSpec = motion.spec(GlassMotionSprings.standard()),
+        label = "albumCornerRadiusAnimation"
     )
 
     val albumShape = RoundedCornerShape(albumCornerRadius)
 
     val elevation by animateDpAsState(
         targetValue = if (isDragging) 4.dp else 1.dp,
+        animationSpec = motion.spec(GlassMotionSpecs.FastDp),
         label = "elevationAnimation"
     )
 
-    // The current track is the accent itself, like the playing row of the other lists.
-    val backgroundColor = if (isCurrentSong) colors.primary else colors.surfaceContainerLowest
-    val currentContentColor = colors.onPrimary
-    val mvContainerColor = if (isCurrentSong) colors.onPrimary else colors.surfaceContainerHigh
-    val mvContentColor = if (isCurrentSong) colors.primary else colors.onSurface
+    // Active track highlighted in translucent violet glass; upcoming tracks use charcoal glass without live blur.
+    val backgroundColor by animateColorAsState(
+        targetValue = if (isCurrentSong) GlassTokens.FillAccent else GlassTokens.FillSubtle,
+        animationSpec = motion.spec(GlassMotionSpecs.StandardColor),
+        label = "queueTrackBackgroundColor"
+    )
+    val currentContentColor = GlassTokens.TextPrimary
+    val mvContainerColor = if (isCurrentSong) GlassTokens.FillPill else GlassTokens.FillPill
+    val mvContentColor = if (isCurrentSong) GlassTokens.VioletHighlight else GlassTokens.TextSecondary
     val hapticView = LocalView.current
     val appHapticsConfig = LocalAppHapticsConfig.current
     val dismissScope = rememberCoroutineScope()
@@ -1932,18 +1994,18 @@ fun QueuePlaylistSongItem(
     } else 0f
 
     val dismissBackgroundColor by animateColorAsState(
-        targetValue = if (isSwipeTargeted) colors.errorContainer else colors.errorContainer.copy(alpha = 0.82f),
-        animationSpec = tween(durationMillis = 150),
+        targetValue = if (isSwipeTargeted) GlassTokens.FillErrorFallback else GlassTokens.FillError,
+        animationSpec = motion.spec(GlassMotionSpecs.FastColor),
         label = "dismissBackgroundColor"
     )
     val dismissIconAlpha by animateFloatAsState(
         targetValue = revealProgress * if (isSwipeTargeted) 1f else 0.88f,
-        animationSpec = tween(durationMillis = 120),
+        animationSpec = motion.spec(GlassMotionSpecs.VeryFastFloat),
         label = "dismissIconAlpha"
     )
     val dismissIconScale by animateFloatAsState(
         targetValue = if (isSwipeTargeted) 1.08f else 0.95f,
-        animationSpec = tween(durationMillis = 120),
+        animationSpec = motion.spec(GlassMotionSpecs.VeryFastFloat),
         label = "dismissIconScale"
     )
 
@@ -1967,7 +2029,8 @@ fun QueuePlaylistSongItem(
                     .height(surfaceHeightDp)
                     .width(revealWidthDp)
                     .clip(CircleShape)
-                    .background(dismissBackgroundColor),
+                    .background(dismissBackgroundColor)
+                    .border(1.dp, GlassTokens.ErrorBorderBrush, CircleShape),
                 contentAlignment = Alignment.CenterEnd
             ) {
                 Icon(
@@ -1980,7 +2043,7 @@ fun QueuePlaylistSongItem(
                             scaleX = dismissIconScale
                             scaleY = dismissIconScale
                         },
-                    tint = colors.onErrorContainer
+                    tint = GlassTokens.TextError
                 )
             }
         }
@@ -1994,6 +2057,11 @@ fun QueuePlaylistSongItem(
                 }
                 .padding(horizontal = 12.dp)
                 .clip(itemShape)
+                .border(
+                    width = if (isCurrentSong) 1.25.dp else 0.75.dp,
+                    brush = if (isCurrentSong) GlassTokens.VioletBorderBrush else GlassTokens.SubtleBorderBrush,
+                    shape = itemShape
+                )
                 .clickable(
                     enabled = currentOffsetPx == 0f
                 ) {
@@ -2001,8 +2069,9 @@ fun QueuePlaylistSongItem(
                 },
             shape = itemShape,
             color = backgroundColor,
-            tonalElevation = elevation,
-            shadowElevation = elevation
+            contentColor = GlassTokens.TextPrimary,
+            tonalElevation = 0.dp,
+            shadowElevation = if (isDragging) elevation else 0.dp
         ) {
             Row(
                 modifier = Modifier.padding(horizontal = 4.dp, vertical = 16.dp),
@@ -2034,6 +2103,7 @@ fun QueuePlaylistSongItem(
                 ) {
                     val albumArtPadding by animateDpAsState(
                         targetValue = if (isDragHandleVisible) 6.dp else 12.dp,
+                        animationSpec = motion.spec(GlassMotionSpecs.FastDp),
                         label = "albumArtPadding"
                     )
                     Spacer(Modifier.width(albumArtPadding))
@@ -2054,14 +2124,14 @@ fun QueuePlaylistSongItem(
                     Column(Modifier.weight(1f)) {
                         Text(
                             song.title, maxLines = 1, overflow = TextOverflow.Ellipsis,
-                            color = if (isCurrentSong) currentContentColor else colors.onSurface,
-                            fontWeight = if (isCurrentSong) FontWeight.Bold else FontWeight.Normal,
-                            style = MaterialTheme.typography.bodyLarge
+                            color = GlassTokens.TextPrimary,
+                            fontWeight = if (isCurrentSong) FontWeight.Bold else FontWeight.Medium,
+                            style = GlassTypography.cardTitle
                         )
                         Text(
                             song.displayArtist, maxLines = 1, overflow = TextOverflow.Ellipsis,
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = if (isCurrentSong) currentContentColor.copy(alpha = 0.75f) else colors.onSurfaceVariant
+                            style = GlassTypography.cardSubtitle,
+                            color = GlassTokens.TextSecondary
                         )
                     }
 
@@ -2071,7 +2141,7 @@ fun QueuePlaylistSongItem(
                                 modifier = Modifier
                                     .padding(start = 8.dp)
                                     .size(width = 18.dp, height = 16.dp),
-                                color = currentContentColor,
+                                color = GlassTokens.VioletHighlight,
                                 isPlaying = isPlaying
                             )
                             Spacer(Modifier.width(4.dp))
@@ -2109,8 +2179,8 @@ fun QueuePlaylistSongItem(
                         FilledIconButton(
                             onClick = onRemoveClick,
                             colors = IconButtonDefaults.filledIconButtonColors(
-                                containerColor = colors.surfaceContainer,
-                                contentColor = colors.onSurface
+                                containerColor = GlassTokens.FillPill,
+                                contentColor = GlassTokens.TextSecondary
                             ),
                             modifier = Modifier
                                 .width(40.dp)

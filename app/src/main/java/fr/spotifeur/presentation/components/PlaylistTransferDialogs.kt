@@ -8,11 +8,8 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -22,6 +19,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
@@ -29,6 +28,12 @@ import fr.spotifeur.R
 import fr.spotifeur.SpotifeurModel
 import fr.spotifeur.data.Music
 import fr.spotifeur.data.isLocalPlaylist
+import fr.spotifeur.ui.glass.GlassButton
+import fr.spotifeur.ui.glass.GlassDialog
+import fr.spotifeur.ui.glass.GlassOutlinedButton
+import fr.spotifeur.ui.glass.GlassShapes
+import fr.spotifeur.ui.glass.GlassTextField
+import fr.spotifeur.ui.glass.GlassTokens
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -58,34 +63,54 @@ fun ImportPlaylistDialog(model: SpotifeurModel, onDismiss: () -> Unit, onImporte
             model.importCsv(text, name)
         }
     }
-    AlertDialog(
+    GlassDialog(
         onDismissRequest = { if (!busy) onDismiss() },
-        title = { Text(stringResource(R.string.playlist_import)) },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                OutlinedButton(
-                    onClick = { picker.launch(arrayOf("text/csv", "text/comma-separated-values", "text/plain", "application/csv", "*/*")) },
-                    enabled = !busy, modifier = Modifier.fillMaxWidth(),
-                ) { Text(stringResource(R.string.import_from_file)) }
-                Text(stringResource(R.string.import_from_link), style = MaterialTheme.typography.bodyMedium)
-                OutlinedTextField(
-                    value = link, onValueChange = { link = it.trim() }, singleLine = true, enabled = !busy,
-                    label = { Text(stringResource(R.string.import_link_label)) }, modifier = Modifier.fillMaxWidth(),
-                )
-                if (busy) {
-                    Text(stringResource(R.string.import_running), style = MaterialTheme.typography.bodySmall)
-                    LinearProgressIndicator(Modifier.fillMaxWidth())
-                }
-                error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
-            }
-        },
+        title = stringResource(R.string.playlist_import),
         confirmButton = {
-            TextButton(onClick = { run { model.importLink(link) } }, enabled = !busy && link.isNotBlank()) {
+            GlassButton(onClick = { run { model.importLink(link) } }, enabled = !busy && link.isNotBlank()) {
                 Text(stringResource(R.string.import_action))
             }
         },
-        dismissButton = { TextButton(onClick = onDismiss, enabled = !busy) { Text(stringResource(R.string.action_cancel)) } },
-    )
+        dismissButton = {
+            TextButton(onClick = onDismiss, enabled = !busy) {
+                Text(stringResource(R.string.action_cancel), color = GlassTokens.TextSecondary)
+            }
+        },
+    ) {
+        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            GlassOutlinedButton(
+                onClick = { picker.launch(arrayOf("text/csv", "text/comma-separated-values", "text/plain", "application/csv", "*/*")) },
+                enabled = !busy,
+                modifier = Modifier.fillMaxWidth(),
+            ) { Text(stringResource(R.string.import_from_file)) }
+            Text(
+                text = stringResource(R.string.import_from_link),
+                style = MaterialTheme.typography.bodyMedium,
+                color = GlassTokens.TextSecondary,
+            )
+            GlassTextField(
+                value = link,
+                onValueChange = { link = it.trim() },
+                singleLine = true,
+                enabled = !busy,
+                label = stringResource(R.string.import_link_label),
+                modifier = Modifier.fillMaxWidth(),
+            )
+            if (busy) {
+                Text(
+                    text = stringResource(R.string.import_running),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = GlassTokens.TextSecondary,
+                )
+                LinearProgressIndicator(
+                    modifier = Modifier.fillMaxWidth().clip(GlassShapes.pill),
+                    color = GlassTokens.VioletPrimary,
+                    trackColor = Color.White.copy(alpha = 0.12f),
+                )
+            }
+            error?.let { Text(it, color = GlassTokens.TextError, style = MaterialTheme.typography.bodySmall) }
+        }
+    }
 }
 
 /** Returns a function that asks where to save a playlist as CSV, then writes it there. */
@@ -120,22 +145,38 @@ fun rememberPlaylistCsvExport(model: SpotifeurModel): (Music) -> Unit {
 /** Confirms, then deletes a multi-service playlist from the device or a Spotify playlist from the library. */
 @Composable
 fun DeletePlaylistDialog(model: SpotifeurModel, item: Music, onDismiss: () -> Unit, onConfirmed: () -> Unit = {}) {
-    AlertDialog(
+    GlassDialog(
         onDismissRequest = onDismiss,
-        title = { Text(stringResource(R.string.playlist_delete)) },
-        text = {
-            Text(stringResource(when {
-                item.isLocalPlaylist -> R.string.playlist_delete_confirm
-                item.id.startsWith(fr.spotifeur.data.youtube.YTM_PLAYLIST_PREFIX) ->
-                    if (model.youTubePlaylistOwned(item)) R.string.playlist_delete_youtube_confirm else R.string.playlist_remove_youtube_confirm
-                else -> R.string.playlist_delete_spotify_confirm
-            }, item.title))
-        },
+        title = stringResource(R.string.playlist_delete),
         confirmButton = {
-            TextButton(onClick = { onDismiss(); model.deletePlaylist(item); onConfirmed() }) { Text(stringResource(R.string.action_delete)) }
+            GlassButton(
+                onClick = { onDismiss(); model.deletePlaylist(item); onConfirmed() },
+                brush = GlassTokens.DestructiveButtonBrush,
+                contentColor = GlassTokens.TextError,
+            ) {
+                Text(stringResource(R.string.action_delete))
+            }
         },
-        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.action_cancel)) } },
-    )
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text(stringResource(R.string.action_cancel), color = GlassTokens.TextSecondary)
+            }
+        },
+    ) {
+        Text(
+            text = stringResource(
+                when {
+                    item.isLocalPlaylist -> R.string.playlist_delete_confirm
+                    item.id.startsWith(fr.spotifeur.data.youtube.YTM_PLAYLIST_PREFIX) ->
+                        if (model.youTubePlaylistOwned(item)) R.string.playlist_delete_youtube_confirm else R.string.playlist_remove_youtube_confirm
+                    else -> R.string.playlist_delete_spotify_confirm
+                },
+                item.title,
+            ),
+            style = MaterialTheme.typography.bodyMedium,
+            color = GlassTokens.TextSecondary,
+        )
+    }
 }
 
 private fun readText(context: android.content.Context, uri: Uri): String =

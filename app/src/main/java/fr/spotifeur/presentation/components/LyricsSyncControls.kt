@@ -1,7 +1,9 @@
 package fr.spotifeur.presentation.components
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
+import fr.spotifeur.ui.glass.GlassTokens
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -41,6 +43,7 @@ fun LyricsSyncControls(
                 color = backgroundColor,
                 shape = CircleShape
             )
+            .border(1.dp, GlassTokens.SpecularBorderBrush, CircleShape)
             .padding(4.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(6.dp)

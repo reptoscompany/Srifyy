@@ -33,6 +33,8 @@ import coil.request.ImageRequest
 import coil.size.Dimension
 import coil.size.Size
 import fr.spotifeur.R
+import fr.spotifeur.ui.glass.GlassMotionDurations
+import fr.spotifeur.ui.glass.LocalGlassMotion
 import fr.spotifeur.utils.LocalArtworkUri
 
 internal const val MaxSafeAlbumArtDimensionPx = 2048
@@ -48,6 +50,8 @@ fun OptimizedAlbumArt(
     placeholderModel: Any? = null
 ) {
     val context = LocalContext.current
+    val motion = LocalGlassMotion.current
+    val crossfadeMillis = motion.duration(GlassMotionDurations.Smooth)
     val requestTargetSize = remember(targetSize) {
         safeAlbumArtTargetSize(targetSize)
     }
@@ -84,7 +88,7 @@ fun OptimizedAlbumArt(
             else -> memoryCacheKey?.let { MemoryCache.Key(it) }
         }
     }
-    val requestModel = remember(context, uri, requestTargetSize) {
+    val requestModel = remember(context, uri, requestTargetSize, crossfadeMillis) {
         when (uri) {
             is ImageRequest -> uri.newBuilder(context).apply {
                 size(requestTargetSize)
@@ -95,7 +99,7 @@ fun OptimizedAlbumArt(
             }.build()
             else -> ImageRequest.Builder(context)
                 .data(uri)
-                .crossfade(350) // Use Coil's native crossfade
+                .crossfade(crossfadeMillis) // Use Coil's native crossfade respecting GlassMotion
                 .error(R.drawable.ic_music_placeholder)
                 .size(requestTargetSize)
                 .memoryCachePolicy(CachePolicy.ENABLED)

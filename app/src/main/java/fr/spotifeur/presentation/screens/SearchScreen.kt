@@ -1,10 +1,18 @@
 package fr.spotifeur.presentation.screens
 
-import androidx.compose.material3.SegmentedButton
-import androidx.compose.material3.SegmentedButtonDefaults
-import androidx.compose.material3.SingleChoiceSegmentedButtonRow
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -17,6 +25,7 @@ import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.systemBars
@@ -24,20 +33,17 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Search
-import androidx.compose.material3.ContainedLoadingIndicator
-import androidx.compose.material3.DockedSearchBar
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
-import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.SearchBarDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -52,13 +58,15 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.hapticfeedback.HapticFeedbackType
-import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.NavHostController
@@ -80,6 +88,20 @@ import fr.spotifeur.presentation.components.subcomps.EnhancedSongListItem
 import fr.spotifeur.presentation.navigation.Screen
 import fr.spotifeur.presentation.navigation.navigateSafely
 import fr.spotifeur.presentation.navigation.openMusic
+import fr.spotifeur.ui.glass.GlassBackdrop
+import fr.spotifeur.ui.glass.GlassCircleIconButton
+import fr.spotifeur.ui.glass.GlassEmptyState
+import fr.spotifeur.ui.glass.GlassMotionSpecs
+import fr.spotifeur.ui.glass.GlassMotionSprings
+import fr.spotifeur.ui.glass.GlassShapes
+import fr.spotifeur.ui.glass.GlassSurface
+import fr.spotifeur.ui.glass.GlassTextField
+import fr.spotifeur.ui.glass.GlassTier
+import fr.spotifeur.ui.glass.GlassTokens
+import fr.spotifeur.ui.glass.GlassTypography
+import fr.spotifeur.ui.glass.LocalGlassMotion
+import fr.spotifeur.ui.glass.glassPressScale
+import fr.spotifeur.ui.theme.SpotifeurStatusBarStyle
 import kotlinx.coroutines.flow.distinctUntilChanged
 
 private fun SearchFilterType.kind(): MusicKind? = when (this) {
@@ -151,212 +173,340 @@ fun SearchScreen(
             .collect { last -> if (discovery.hasMore && last >= listState.layoutInfo.totalItemsCount - 6) model.searchNext() }
     }
 
-    Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
-        Column(Modifier.fillMaxSize()) {
+    SpotifeurStatusBarStyle(
+        color = GlassTokens.CanvasBlack,
+        useDarkIcons = false,
+        navigationColor = Color.Transparent,
+        useDarkNavigationIcons = false,
+    )
+
+    val bottomPadding = paddingValues.calculateBottomPadding() + MiniPlayerHeight + 24.dp
+
+    GlassBackdrop(modifier = Modifier.fillMaxSize()) {
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .imePadding()
+        ) {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(start = 24.dp, top = statusBarTopInset + 12.dp, end = 24.dp),
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    .padding(start = 16.dp, top = statusBarTopInset + 10.dp, end = 16.dp, bottom = 6.dp),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                val inputColors = SearchBarDefaults.inputFieldColors(
-                    focusedTextColor = MaterialTheme.colorScheme.onSurface,
-                    unfocusedTextColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.8f),
-                    focusedContainerColor = Color.Transparent,
-                    unfocusedContainerColor = Color.Transparent,
-                    cursorColor = MaterialTheme.colorScheme.primary
-                )
-                Box(Modifier.weight(1f).background(Color.Transparent)) {
-                    DockedSearchBar(
-                        inputField = {
-                            SearchBarDefaults.InputField(
-                                query = searchQuery,
-                                onQueryChange = {
-                                    searchQuery = it
-                                    model.search(it)
+                GlassTextField(
+                    value = searchQuery,
+                    onValueChange = {
+                        searchQuery = it
+                        model.search(it)
+                    },
+                    modifier = Modifier
+                        .weight(1f)
+                        .onFocusChanged { if (it.isFocused) onSearchBarActiveChange(false) },
+                    placeholder = stringResource(R.string.search_placeholder),
+                    shape = GlassShapes.pill,
+                    leadingIcon = {
+                        Icon(
+                            imageVector = Icons.Rounded.Search,
+                            contentDescription = stringResource(R.string.search_cd_search_icon),
+                            tint = GlassTokens.TextSecondary,
+                            modifier = Modifier.size(20.dp)
+                        )
+                    },
+                    trailingIcon = if (searchQuery.isNotBlank()) {
+                        {
+                            val clearInteraction = remember { MutableInteractionSource() }
+                            IconButton(
+                                onClick = {
+                                    searchQuery = ""
+                                    model.search("")
                                 },
-                                onSearch = { query ->
-                                    model.search(query, false)
-                                    keyboard?.hide()
-                                },
-                                expanded = false,
-                                onExpandedChange = { onSearchBarActiveChange(false) },
-                                placeholder = {
-                                    Text(
-                                        stringResource(R.string.search_placeholder),
-                                        style = MaterialTheme.typography.bodyLarge,
-                                        color = MaterialTheme.colorScheme.primary
-                                    )
-                                },
-                                leadingIcon = {
-                                    Icon(
-                                        imageVector = Icons.Rounded.Search,
-                                        contentDescription = stringResource(R.string.search_cd_search_icon),
-                                        tint = MaterialTheme.colorScheme.primary,
-                                        modifier = Modifier.size(24.dp)
-                                    )
-                                },
-                                trailingIcon = {
-                                    if (searchQuery.isNotBlank()) {
-                                        IconButton(
-                                            onClick = {
-                                                searchQuery = ""
-                                                model.search("")
-                                            },
-                                            modifier = Modifier
-                                                .size(48.dp)
-                                                .clip(CircleShape)
-                                                .background(MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.2f))
-                                        ) {
-                                            Icon(
-                                                imageVector = Icons.Rounded.Close,
-                                                contentDescription = stringResource(R.string.search_cd_clear_search_query),
-                                                tint = MaterialTheme.colorScheme.primary
-                                            )
-                                        }
-                                    }
-                                },
-                                colors = inputColors
-                            )
-                        },
-                        expanded = false,
-                        onExpandedChange = {},
-                        modifier = Modifier.clip(RoundedCornerShape(28.dp)),
-                        colors = SearchBarDefaults.colors(
-                            containerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.3f),
-                            dividerColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.2f),
-                            inputFieldColors = inputColors
-                        ),
-                        content = {}
-                    )
-                }
-                FilledIconButton(
-                    modifier = Modifier.padding(bottom = 2.dp),
-                    colors = IconButtonDefaults.filledIconButtonColors(
-                        containerColor = MaterialTheme.colorScheme.primaryContainer,
-                        contentColor = MaterialTheme.colorScheme.onPrimaryContainer
+                                interactionSource = clearInteraction,
+                                modifier = Modifier
+                                    .size(32.dp)
+                                    .glassPressScale(clearInteraction)
+                                    .clip(CircleShape)
+                                    .background(GlassTokens.FillAccent)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Close,
+                                    contentDescription = stringResource(R.string.search_cd_clear_search_query),
+                                    tint = GlassTokens.TextPrimary,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                            }
+                        }
+                    } else {
+                        null
+                    },
+                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                    keyboardActions = KeyboardActions(
+                        onSearch = {
+                            model.search(searchQuery, false)
+                            keyboard?.hide()
+                        }
                     ),
-                    onClick = { navController.navigateSafely(Screen.Settings.route) }
+                )
+                val settingsCd = stringResource(R.string.library_cd_open_settings)
+                GlassCircleIconButton(
+                    onClick = { navController.navigateSafely(Screen.Settings.route) },
+                    contentDescription = settingsCd,
+                    size = 48.dp,
+                    tier = GlassTier.Elevated,
                 ) {
                     Icon(
                         painter = painterResource(R.drawable.rounded_settings_24),
-                        contentDescription = stringResource(R.string.library_cd_open_settings)
+                        contentDescription = null,
+                        tint = GlassTokens.TextPrimary,
+                        modifier = Modifier.size(22.dp)
                     )
                 }
             }
 
-            Column(Modifier.fillMaxSize().padding(horizontal = 16.dp)) {
-                if (searchQuery.isBlank()) {
-                    if (history.isNotEmpty()) {
-                        SearchResultHistoryList(
-                            items = history,
-                            selectedKey = selectedHistoryKey,
-                            playingTrackId = stable.currentSong?.id,
-                            savedIds = saved,
-                            swipeAction = { historySwipeAction(swipeRight, it) },
-                            onOpen = playFromHistory,
-                            onSwipe = { item, action ->
-                                when (action) {
-                                    // As the menus: a track, or the tracks of an album, artist or playlist.
-                                    TrackSwipeAction.ADD_TO_QUEUE -> ui.addItemToQueue(item)
-                                    TrackSwipeAction.PLAY_NEXT -> ui.addItemNext(item)
-                                    TrackSwipeAction.LIKE -> ui.toggleSavedWithMessage(item)
-                                    else -> Unit
-                                }
-                            },
-                            onDelete = ui::forgetSearch,
-                            onClearAll = ui::clearSearchHistory,
-                            bottomPadding = paddingValues.calculateBottomPadding() + MiniPlayerHeight + 24.dp,
-                        )
-                    }
-                } else {
-                    // Everything at once by default; one catalogue, or the device, when the choice is shown (Settings → Behavior).
-                    val sources = fr.spotifeur.SearchSource.entries.filter { it != fr.spotifeur.SearchSource.Spotify || discovery.spotifyEnabled }
-                    if (showSources) SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth().padding(top = 8.dp, start = 8.dp, end = 8.dp)) {
-                        sources.forEachIndexed { index, source ->
-                            SegmentedButton(
-                                selected = discovery.activeSource == source,
-                                onClick = { model.setSearchSource(source) },
-                                shape = SegmentedButtonDefaults.itemShape(index, sources.size),
-                                icon = {},
-                            ) {
-                                Text(stringResource(when (source) {
-                                    fr.spotifeur.SearchSource.All -> R.string.search_source_all
-                                    fr.spotifeur.SearchSource.Spotify -> R.string.search_source_spotify
-                                    fr.spotifeur.SearchSource.YouTubeMusic -> R.string.search_source_youtube_short
-                                    fr.spotifeur.SearchSource.Local -> R.string.search_source_device
-                                }), maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
-                            }
-                        }
-                    }
-                    FlowRow(
-                        modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp, horizontal = 8.dp),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        verticalArrangement = Arrangement.spacedBy(0.dp)
-                    ) {
-                        SearchFilterType.entries.forEach { type ->
-                            SearchFilterChip(type, filter, { filter = it })
-                        }
-                    }
-                    Box(Modifier.fillMaxSize()) {
-                        when {
-                            discovery.error != null && results.isEmpty() -> Text(
-                                discovery.error.orEmpty(),
-                                Modifier.padding(24.dp),
-                                color = MaterialTheme.colorScheme.error,
+            val motion = LocalGlassMotion.current
+            AnimatedContent(
+                targetState = searchQuery.isBlank(),
+                transitionSpec = {
+                    fadeIn(motion.spec(GlassMotionSpecs.StandardFloat)) togetherWith
+                        fadeOut(motion.spec(GlassMotionSpecs.FastExitFloat))
+                },
+                modifier = Modifier.fillMaxSize().padding(horizontal = 16.dp),
+                label = "searchScreenMode",
+            ) { isBlankQuery ->
+                Column(Modifier.fillMaxSize()) {
+                    if (isBlankQuery) {
+                        if (history.isNotEmpty()) {
+                            SearchResultHistoryList(
+                                items = history,
+                                selectedKey = selectedHistoryKey,
+                                playingTrackId = stable.currentSong?.id,
+                                savedIds = saved,
+                                swipeAction = { historySwipeAction(swipeRight, it) },
+                                onOpen = playFromHistory,
+                                onSwipe = { item, action ->
+                                    when (action) {
+                                        // As the menus: a track, or the tracks of an album, artist or playlist.
+                                        TrackSwipeAction.ADD_TO_QUEUE -> ui.addItemToQueue(item)
+                                        TrackSwipeAction.PLAY_NEXT -> ui.addItemNext(item)
+                                        TrackSwipeAction.LIKE -> ui.toggleSavedWithMessage(item)
+                                        else -> Unit
+                                    }
+                                },
+                                onDelete = ui::forgetSearch,
+                                onClearAll = ui::clearSearchHistory,
+                                bottomPadding = bottomPadding,
                             )
-                            results.isEmpty() && discovery.loading -> Box(Modifier.fillMaxSize().padding(top = 48.dp), contentAlignment = Alignment.TopCenter) {
-                                ContainedLoadingIndicator()
-                            }
-                            results.isEmpty() -> EmptySearchResults(searchQuery = searchQuery, colorScheme = colorScheme)
-                            else -> LazyColumn(
-                                state = listState,
-                                modifier = Modifier.fillMaxSize(),
-                                contentPadding = PaddingValues(
-                                    top = 8.dp,
-                                    bottom = paddingValues.calculateBottomPadding() + MiniPlayerHeight + 24.dp
-                                ),
-                                verticalArrangement = Arrangement.spacedBy(8.dp),
+                        } else {
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .padding(bottom = bottomPadding),
+                                contentAlignment = Alignment.Center
                             ) {
-                                // "All": one list, most relevant first, kinds and sources mixed, as Spotify's own search.
-                                // A kind filter: that kind only, in the same order.
-                                items(results, key = { "${it.kind}-${it.id}" }, contentType = { it.kind }) { item ->
-                                    when (item.kind) {
-                                        MusicKind.Track -> {
-                                            val song = item.toSong(item.id in saved)
-                                            val current = stable.currentSong?.id == song.id
-                                            EnhancedSongListItem(
-                                                song = song,
-                                                isPlaying = current && stable.isPlaying,
-                                                isCurrentSong = current,
-                                                onMoreOptionsClick = { selected = it },
-                                                onLongPress = { selected = song },
-                                                onClick = {
-                                                    rememberResult(item)
-                                                    ui.playSongs(songs, song, searchQuery)
-                                                },
-                                                showSourceBadge = true,
+                                GlassEmptyState(
+                                    title = stringResource(R.string.search_discover_title),
+                                    subtitle = stringResource(R.string.search_discover_subtitle),
+                                    icon = Icons.Rounded.Search,
+                                )
+                            }
+                        }
+                    } else {
+                        // Everything at once by default; one catalogue, or the device, when the choice is shown (Settings -> Behavior).
+                        val sources = fr.spotifeur.SearchSource.entries.filter { it != fr.spotifeur.SearchSource.Spotify || discovery.spotifyEnabled }
+                        AnimatedVisibility(
+                            visible = showSources,
+                            enter = fadeIn(motion.spec(GlassMotionSpecs.FastFloat)) +
+                                expandVertically(animationSpec = motion.spec(GlassMotionSprings.standard())),
+                            exit = fadeOut(motion.spec(GlassMotionSpecs.FastExitFloat)) +
+                                shrinkVertically(animationSpec = motion.spec(GlassMotionSprings.standard())),
+                        ) {
+                            GlassSurface(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(top = 6.dp),
+                                shape = GlassShapes.pill,
+                                tier = GlassTier.Subtle,
+                                includeSheen = false,
+                            ) {
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(4.dp),
+                                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    sources.forEach { source ->
+                                        val sourceSelected = discovery.activeSource == source
+                                        val sourceInteraction = remember { MutableInteractionSource() }
+                                        val pillBg by animateColorAsState(
+                                            targetValue = if (sourceSelected) GlassTokens.FillAccent else Color.Transparent,
+                                            animationSpec = motion.spec(GlassMotionSpecs.FastColor),
+                                            label = "searchSourceBg_${source.name}",
+                                        )
+                                        val pillTextColor by animateColorAsState(
+                                            targetValue = if (sourceSelected) GlassTokens.TextPrimary else GlassTokens.TextSecondary,
+                                            animationSpec = motion.spec(GlassMotionSpecs.FastColor),
+                                            label = "searchSourceText_${source.name}",
+                                        )
+                                        Box(
+                                            modifier = Modifier
+                                                .weight(1f)
+                                                .glassPressScale(sourceInteraction)
+                                                .clip(GlassShapes.pill)
+                                                .background(pillBg, GlassShapes.pill)
+                                                .then(
+                                                    if (sourceSelected) {
+                                                        Modifier.border(1.dp, GlassTokens.VioletBorderBrush, GlassShapes.pill)
+                                                    } else {
+                                                        Modifier
+                                                    }
+                                                )
+                                                .clickable(
+                                                    interactionSource = sourceInteraction,
+                                                    indication = null,
+                                                ) { model.setSearchSource(source) }
+                                                .padding(horizontal = 8.dp, vertical = 8.dp),
+                                            contentAlignment = Alignment.Center
+                                        ) {
+                                            Text(
+                                                text = stringResource(
+                                                    when (source) {
+                                                        fr.spotifeur.SearchSource.All -> R.string.search_source_all
+                                                        fr.spotifeur.SearchSource.Spotify -> R.string.search_source_spotify
+                                                        fr.spotifeur.SearchSource.YouTubeMusic -> R.string.search_source_youtube_short
+                                                        fr.spotifeur.SearchSource.Local -> R.string.search_source_device
+                                                    }
+                                                ),
+                                                style = GlassTypography.chipLabel,
+                                                fontWeight = if (sourceSelected) FontWeight.Bold else FontWeight.Medium,
+                                                color = pillTextColor,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis
                                             )
                                         }
-                                        MusicKind.Album -> SearchResultAlbumItem(
-                                            album = item.toAlbum(),
-                                            onOpenClick = { open(item) },
-                                            onPlayClick = { ui.shuffleItem(item) },
-                                            onLongPress = { showOptions(item) },
-                                        )
-                                        MusicKind.Artist -> SearchResultArtistItem(
-                                            artist = item.toArtist(),
-                                            onOpenClick = { open(item) },
-                                            onPlayClick = { ui.shuffleItem(item) },
-                                            onLongPress = { showOptions(item) },
-                                        )
-                                        else -> SearchResultPlaylistItem(
-                                            playlist = item.toPlaylist(),
-                                            onOpenClick = { open(item) },
-                                            onPlayClick = { ui.shuffleItem(item) },
-                                            onLongPress = { showOptions(item) },
-                                        )
+                                    }
+                                }
+                            }
+                        }
+                        FlowRow(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(vertical = 8.dp),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            SearchFilterType.entries.forEach { type ->
+                                SearchFilterChip(type, filter, { filter = it })
+                            }
+                        }
+                        val resultStateKey = when {
+                            discovery.error != null && results.isEmpty() -> 0
+                            results.isEmpty() && discovery.loading -> 1
+                            results.isEmpty() -> 2
+                            else -> 3
+                        }
+                        AnimatedContent(
+                            targetState = resultStateKey,
+                            transitionSpec = {
+                                fadeIn(motion.spec(GlassMotionSpecs.StandardFloat)) togetherWith
+                                    fadeOut(motion.spec(GlassMotionSpecs.FastExitFloat))
+                            },
+                            modifier = Modifier.fillMaxSize(),
+                            label = "searchResultBodyState",
+                        ) { stateKey ->
+                            when (stateKey) {
+                                0 -> Box(
+                                    modifier = Modifier
+                                        .fillMaxSize()
+                                        .padding(bottom = bottomPadding),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    GlassEmptyState(
+                                        title = stringResource(R.string.search_nothing_found),
+                                        subtitle = discovery.error.orEmpty(),
+                                        icon = Icons.Rounded.Search,
+                                        isError = true,
+                                    )
+                                }
+                                1 -> Box(
+                                    modifier = Modifier
+                                        .fillMaxSize()
+                                        .padding(top = 48.dp),
+                                    contentAlignment = Alignment.TopCenter
+                                ) {
+                                    GlassSurface(
+                                        shape = CircleShape,
+                                        tier = GlassTier.Elevated,
+                                        modifier = Modifier.size(56.dp),
+                                    ) {
+                                        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                                            CircularProgressIndicator(
+                                                modifier = Modifier.size(28.dp),
+                                                color = GlassTokens.VioletPrimary,
+                                                trackColor = GlassTokens.FillSubtle,
+                                                strokeWidth = 3.dp
+                                            )
+                                        }
+                                    }
+                                }
+                                2 -> Box(
+                                    modifier = Modifier
+                                        .fillMaxSize()
+                                        .padding(bottom = bottomPadding),
+                                    contentAlignment = Alignment.TopCenter
+                                ) {
+                                    EmptySearchResults(searchQuery = searchQuery, colorScheme = colorScheme)
+                                }
+                                else -> LazyColumn(
+                                    state = listState,
+                                    modifier = Modifier.fillMaxSize(),
+                                    contentPadding = PaddingValues(
+                                        top = 4.dp,
+                                        bottom = bottomPadding
+                                    ),
+                                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                                ) {
+                                    // "All": one list, most relevant first, kinds and sources mixed, as Spotify's own search.
+                                    // A kind filter: that kind only, in the same order.
+                                    items(results, key = { "${it.kind}-${it.id}" }, contentType = { it.kind }) { item ->
+                                        when (item.kind) {
+                                            MusicKind.Track -> {
+                                                val song = item.toSong(item.id in saved)
+                                                val current = stable.currentSong?.id == song.id
+                                                EnhancedSongListItem(
+                                                    song = song,
+                                                    isPlaying = current && stable.isPlaying,
+                                                    isCurrentSong = current,
+                                                    onMoreOptionsClick = { selected = it },
+                                                    onLongPress = { selected = song },
+                                                    onClick = {
+                                                        rememberResult(item)
+                                                        ui.playSongs(songs, song, searchQuery)
+                                                    },
+                                                    showSourceBadge = true,
+                                                    useGlass = true,
+                                                )
+                                            }
+                                            MusicKind.Album -> SearchResultAlbumItem(
+                                                album = item.toAlbum(),
+                                                onOpenClick = { open(item) },
+                                                onPlayClick = { ui.shuffleItem(item) },
+                                                onLongPress = { showOptions(item) },
+                                            )
+                                            MusicKind.Artist -> SearchResultArtistItem(
+                                                artist = item.toArtist(),
+                                                onOpenClick = { open(item) },
+                                                onPlayClick = { ui.shuffleItem(item) },
+                                                onLongPress = { showOptions(item) },
+                                            )
+                                            else -> SearchResultPlaylistItem(
+                                                playlist = item.toPlaylist(),
+                                                onOpenClick = { open(item) },
+                                                onPlayClick = { ui.shuffleItem(item) },
+                                                onLongPress = { showOptions(item) },
+                                            )
+                                        }
                                     }
                                 }
                             }
@@ -375,8 +525,8 @@ fun SearchScreen(
                         colorStops = arrayOf(
                             0.0f to Color.Transparent,
                             0.2f to Color.Transparent,
-                            0.8f to MaterialTheme.colorScheme.surfaceContainerLowest,
-                            1.0f to MaterialTheme.colorScheme.surfaceContainerLowest
+                            0.78f to GlassTokens.CanvasBlack.copy(alpha = 0.88f),
+                            1.0f to GlassTokens.CanvasBlack
                         )
                     )
                 )

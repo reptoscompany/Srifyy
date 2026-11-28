@@ -2,9 +2,12 @@ package fr.spotifeur.presentation.components
 
 import android.Manifest
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.MutableTransitionState
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloat
@@ -23,8 +26,10 @@ import android.provider.Settings
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
@@ -150,6 +155,16 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Velocity
+import fr.spotifeur.ui.glass.GlassMotionDurations
+import fr.spotifeur.ui.glass.GlassMotionEasing
+import fr.spotifeur.ui.glass.GlassMotionSpecs
+import fr.spotifeur.ui.glass.GlassShapes
+import fr.spotifeur.ui.glass.GlassShimmerBox
+import fr.spotifeur.ui.glass.GlassSurface
+import fr.spotifeur.ui.glass.GlassTier
+import fr.spotifeur.ui.glass.GlassTokens
+import fr.spotifeur.ui.glass.LocalGlassMotion
+import fr.spotifeur.ui.glass.rememberGlassBlurEnabled
 import fr.spotifeur.utils.shapes.RoundedStarShape
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.isActive
@@ -336,6 +351,9 @@ fun CastBottomSheet(
         skipPartiallyExpanded = true,
         confirmValueChange = { true }
     )
+    val blurEnabled = rememberGlassBlurEnabled()
+    val motion = LocalGlassMotion.current
+    val contentVisible = remember { MutableTransitionState(motion.reducedMotion).apply { targetState = true } }
 
     DisposableEffect(Unit) {
         onExpansionChanged(1f)
@@ -345,15 +363,22 @@ fun CastBottomSheet(
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
-        dragHandle = { BottomSheetDefaults.DragHandle() },
-        shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
-        containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
-        tonalElevation = 12.dp
+        dragHandle = { BottomSheetDefaults.DragHandle(color = Color.White.copy(alpha = 0.28f)) },
+        shape = GlassShapes.sheetTop,
+        containerColor = if (blurEnabled) GlassTokens.FillSheet else GlassTokens.FillSheetFallback,
+        contentColor = GlassTokens.TextPrimary,
+        scrimColor = GlassTokens.OverlayScrim,
+        tonalElevation = 0.dp
     ) {
-        // AQUÍ APLICAMOS EL FIX: Anulamos la fábrica de overscroll para todo lo que esté aquí adentro
-        CompositionLocalProvider(
-            LocalOverscrollFactory provides null
+        AnimatedVisibility(
+            visibleState = contentVisible,
+            enter = if (motion.reducedMotion) EnterTransition.None else fadeIn(motion.spec(GlassMotionSpecs.FastFloat)),
+            exit = ExitTransition.None,
         ) {
+            // AQUÍ APLICAMOS EL FIX: Anulamos la fábrica de overscroll para todo lo que esté aquí adentro
+            CompositionLocalProvider(
+                LocalOverscrollFactory provides null
+            ) {
             Box(
                 modifier = Modifier
                     .padding(bottom = 18.dp)
@@ -408,6 +433,7 @@ fun CastBottomSheet(
                 }
             }
         }
+        }
     }
 }
 
@@ -458,7 +484,6 @@ private fun CastPermissionStep(
     missingPermissions: List<String>,
     onRequestPermissions: () -> Unit
 ) {
-    val colors = MaterialTheme.colorScheme
     Column(
         modifier = Modifier
             .fillMaxWidth()
@@ -468,18 +493,19 @@ private fun CastPermissionStep(
     ) {
         Text(
             text = stringResource(R.string.cast_perm_title),
-            style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold)
+            style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
+            color = GlassTokens.TextPrimary
         )
         Text(
             text = stringResource(R.string.cast_perm_body),
             style = MaterialTheme.typography.bodyMedium,
-            color = colors.onSurfaceVariant
+            color = GlassTokens.TextSecondary
         )
 
-        Card(
+        GlassSurface(
             shape = RoundedCornerShape(26.dp),
-            colors = CardDefaults.cardColors(containerColor = colors.surfaceContainerHigh),
-            elevation = CardDefaults.cardElevation(defaultElevation = 4.dp)
+            tier = GlassTier.Subtle,
+            borderBrush = GlassTokens.SubtleBorderBrush
         ) {
             Column(
                 modifier = Modifier
@@ -503,7 +529,12 @@ private fun CastPermissionStep(
         Button(
             onClick = onRequestPermissions,
             modifier = Modifier.fillMaxWidth(),
-            shape = RoundedCornerShape(50)
+            shape = RoundedCornerShape(50),
+            colors = ButtonDefaults.buttonColors(
+                containerColor = GlassTokens.VioletPrimary,
+                contentColor = GlassTokens.TextOnAccent
+            ),
+            border = BorderStroke(1.dp, GlassTokens.VioletBorderBrush)
         ) {
             Text(text = stringResource(R.string.cast_allow_access), maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
@@ -512,7 +543,7 @@ private fun CastPermissionStep(
             Text(
                 text = stringResource(R.string.cast_perm_footer),
                 style = MaterialTheme.typography.bodySmall,
-                color = colors.onSurfaceVariant
+                color = GlassTokens.TextSecondary
             )
         }
     }
@@ -532,24 +563,26 @@ private fun PermissionHighlight(
             modifier = Modifier
                 .size(42.dp)
                 .clip(CircleShape)
-                .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.12f)),
+                .background(GlassTokens.FillAccent)
+                .border(0.75.dp, GlassTokens.VioletBorderBrush, CircleShape),
             contentAlignment = Alignment.Center
         ) {
             Icon(
                 imageVector = icon,
                 contentDescription = null,
-                tint = MaterialTheme.colorScheme.primary
+                tint = GlassTokens.VioletHighlight
             )
         }
         Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Text(
                 text = title,
-                style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold)
+                style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                color = GlassTokens.TextPrimary
             )
             Text(
                 text = description,
                 style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                color = GlassTokens.TextSecondary,
                 maxLines = 3,
                 overflow = TextOverflow.Ellipsis
             )
@@ -606,42 +639,40 @@ private fun CastSheetContent(
                 .padding(horizontal = 20.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
-            Box(
-                modifier = Modifier.background(
-                    color = MaterialTheme.colorScheme.surfaceContainerLow,
-                    shape = CircleShape
-                )
-            ) {
+            Box {
                 Text(
                     modifier = Modifier.padding(start = 6.dp, end = 8.dp),
                     text = stringResource(R.string.cast_title_connect),
-                    style = MaterialTheme.typography.headlineMedium.copy(fontWeight = FontWeight.SemiBold)
+                    style = MaterialTheme.typography.headlineMedium.copy(fontWeight = FontWeight.SemiBold),
+                    color = GlassTokens.TextPrimary
                 )
             }
 
+            val castMotion = LocalGlassMotion.current
             AnimatedVisibility(
                 visible = state.isScanning,
-                enter = fadeIn(animationSpec = tween(180)),
-                exit = fadeOut(animationSpec = tween(160)),
+                enter = fadeIn(animationSpec = castMotion.spec(GlassMotionSpecs.FastFloat)),
+                exit = fadeOut(animationSpec = castMotion.spec(GlassMotionSpecs.FastExitFloat)),
                 label = "tabScanningIndicator"
             ) {
                 BadgeChip(
                     text = stringResource(R.string.cast_scanning_nearby),
                     iconVector = Icons.Filled.Refresh,
-                    contentColor = MaterialTheme.colorScheme.primary
+                    contentColor = GlassTokens.VioletHighlight
                 )
             }
         }
 
         Spacer(modifier = Modifier.height(8.dp))
 
+        val boxMotion = LocalGlassMotion.current
         Box(
             modifier = Modifier
                 .fillMaxWidth()
                 .heightIn(max = maxPagerHeight)
                 .animateContentSize(
-                    animationSpec = if (heightAnimationEnabled) {
-                        tween(durationMillis = 280, easing = FastOutSlowInEasing)
+                    animationSpec = if (heightAnimationEnabled && !boxMotion.reducedMotion) {
+                        tween(durationMillis = GlassMotionDurations.Standard, easing = GlassMotionEasing.Standard)
                     } else {
                         snap()
                     },
@@ -687,7 +718,8 @@ private fun CastSheetContent(
                 .navigationBarsPadding()
                 .padding(horizontal = 16.dp, vertical = 8.dp)
                 .clip(CircleShape)
-                .background(MaterialTheme.colorScheme.surfaceContainerHigh)
+                .background(GlassTokens.FillSubtle)
+                .border(0.75.dp, GlassTokens.SubtleBorderBrush, CircleShape)
                 .padding(5.dp),
             containerColor = Color.Transparent,
             divider = {},
@@ -702,7 +734,8 @@ private fun CastSheetContent(
                         pagerState.animateScrollToPage(0)
                     }
                 },
-                transformOrigin = TransformOrigin(0f, 0.5f)
+                transformOrigin = TransformOrigin(0f, 0.5f),
+                useGlass = true
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Icon(
@@ -728,7 +761,8 @@ private fun CastSheetContent(
                         pagerState.animateScrollToPage(1)
                     }
                 },
-                transformOrigin = TransformOrigin(1f, 0.5f)
+                transformOrigin = TransformOrigin(1f, 0.5f),
+                useGlass = true
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Icon(
@@ -783,7 +817,8 @@ private fun CastControlsTabContent(
                 Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                     Text(
                         text = stringResource(R.string.cast_connectivity),
-                        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold)
+                        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                        color = GlassTokens.TextPrimary
                     )
                     Text(
                         text = if (allConnectivityOff) {
@@ -792,11 +827,15 @@ private fun CastControlsTabContent(
                             "Manage active radios and rescan"
                         },
                         style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                        color = GlassTokens.TextSecondary
                     )
                 }
                 IconButton(onClick = onRefresh) {
-                    Icon(Icons.Filled.Refresh, contentDescription = stringResource(R.string.cast_cd_refresh_connections))
+                    Icon(
+                        Icons.Filled.Refresh,
+                        contentDescription = stringResource(R.string.cast_cd_refresh_connections),
+                        tint = GlassTokens.TextPrimary
+                    )
                 }
             }
             QuickSettingsRow(
@@ -824,8 +863,6 @@ private fun CastDevicesTabContent(
     onRefresh: () -> Unit,
     maxContentHeight: Dp,
 ) {
-    val colors = MaterialTheme.colorScheme
-
     LazyColumn(
         modifier = Modifier
             .fillMaxWidth()
@@ -844,18 +881,19 @@ private fun CastDevicesTabContent(
             }
 
             item(key = "refreshIndicator") {
+                val refreshMotion = LocalGlassMotion.current
                 AnimatedVisibility(
                     visible = state.isRefreshing,
-                    enter = fadeIn(animationSpec = tween(200, easing = FastOutSlowInEasing)),
-                    exit = fadeOut(animationSpec = tween(180)),
+                    enter = fadeIn(animationSpec = refreshMotion.spec(GlassMotionSpecs.FastFloat)),
+                    exit = fadeOut(animationSpec = refreshMotion.spec(GlassMotionSpecs.FastExitFloat)),
                     label = "refreshIndicator"
                 ) {
                     LinearProgressIndicator(
                         modifier = Modifier
                             .fillMaxWidth()
                             .clip(RoundedCornerShape(18.dp)),
-                        color = colors.primary,
-                        trackColor = colors.primary.copy(alpha = 0.12f)
+                        color = GlassTokens.VioletPrimary,
+                        trackColor = Color.White.copy(alpha = 0.12f)
                     )
                 }
             }
@@ -920,9 +958,10 @@ private fun CastSheetContainer(
         }
     }
 
+    val motion = LocalGlassMotion.current
     val scrimAlpha by animateFloatAsState(
         targetValue = if (isVisible) 0.45f else 0f,
-        animationSpec = tween(durationMillis = 240, easing = FastOutSlowInEasing),
+        animationSpec = motion.spec(GlassMotionSpecs.StandardFloat),
         label = "scrimAlpha"
     )
 
@@ -1082,7 +1121,7 @@ private fun CastSheetContainer(
         Box(
             modifier = Modifier
                 .matchParentSize()
-                .background(MaterialTheme.colorScheme.scrim.copy(alpha = scrimAlpha))
+                .background(Color.Black.copy(alpha = scrimAlpha))
                 .clickable(
                     indication = null,
                     interactionSource = remember { MutableInteractionSource() }
@@ -1105,9 +1144,11 @@ private fun CastSheetContainer(
                 }
                 .then(sheetDragModifier)
                 .nestedScroll(nestedScrollConnection),
-            shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
-            tonalElevation = 12.dp,
-            color = MaterialTheme.colorScheme.surfaceContainerLow
+            shape = GlassShapes.sheetTop,
+            tonalElevation = 0.dp,
+            color = GlassTokens.FillSheetFallback,
+            contentColor = GlassTokens.TextPrimary,
+            border = BorderStroke(0.75.dp, GlassTokens.SpecularBorderBrush)
         ) {
             Box(modifier = Modifier.padding(bottom = 18.dp)) {
                 content()
@@ -1132,19 +1173,20 @@ private fun CollapsibleCastTopBar(
     onBluetoothClick: () -> Unit,
     maxHeight: Dp
 ) {
+    val motion = LocalGlassMotion.current
     val contentAlpha by animateFloatAsState(
         targetValue = 1f - collapseFraction,
-        animationSpec = tween(durationMillis = 200, easing = FastOutSlowInEasing),
+        animationSpec = motion.spec(GlassMotionSpecs.FastFloat),
         label = "topBarAlpha"
     )
     val translationYOffset by animateDpAsState(
         targetValue = (-12).dp * collapseFraction,
-        animationSpec = tween(durationMillis = 220, easing = FastOutSlowInEasing),
+        animationSpec = motion.spec(GlassMotionSpecs.StandardDp),
         label = "topBarTranslation"
     )
     val collapsedTitleAlpha by animateFloatAsState(
         targetValue = collapseFraction,
-        animationSpec = tween(durationMillis = 200, easing = FastOutSlowInEasing),
+        animationSpec = motion.spec(GlassMotionSpecs.FastFloat),
         label = "collapsedTitle"
     )
 
@@ -1189,30 +1231,25 @@ private fun CollapsibleCastTopBar(
                 },
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
-            Box(
-                modifier = Modifier
-                    .background(
-                        color = MaterialTheme.colorScheme.surfaceContainerLow,
-                        shape = CircleShape
-                    )
-            ) {
+            Box {
                 Text(
                     modifier = Modifier.padding(start = 4.dp),
                     text = stringResource(R.string.cast_title_connect),
-                    style = MaterialTheme.typography.headlineMedium.copy(fontWeight = FontWeight.SemiBold)
+                    style = MaterialTheme.typography.headlineMedium.copy(fontWeight = FontWeight.SemiBold),
+                    color = GlassTokens.TextPrimary
                 )
             }
 
             AnimatedVisibility(
                 visible = isScanning,
-                enter = fadeIn(animationSpec = tween(180)),
-                exit = fadeOut(animationSpec = tween(160)),
+                enter = fadeIn(animationSpec = motion.spec(GlassMotionSpecs.FastFloat)),
+                exit = fadeOut(animationSpec = motion.spec(GlassMotionSpecs.FastExitFloat)),
                 label = "scanningIndicator"
             ) {
                 BadgeChip(
                     text = stringResource(R.string.cast_scanning_nearby),
                     iconVector = Icons.Filled.Refresh,
-                    contentColor = MaterialTheme.colorScheme.primary
+                    contentColor = GlassTokens.VioletHighlight
                 )
             }
 
@@ -1246,22 +1283,25 @@ private fun DeviceSectionHeader(
         ) {
             Text(
                 text = stringResource(R.string.cast_nearby_devices),
-                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold)
+                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                color = GlassTokens.TextPrimary
             )
             Text(
                 text = if (hasDevices) "Tap to connect" else "No devices yet",
                 style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
+                color = GlassTokens.TextSecondary
             )
         }
 
         IconButton(
             onClick = onRefresh,
             colors = IconButtonDefaults.iconButtonColors(
-                containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-                contentColor = MaterialTheme.colorScheme.onSurface
+                containerColor = GlassTokens.FillElevatedFallback,
+                contentColor = GlassTokens.TextPrimary
             ),
-            modifier = Modifier.clip(RoundedCornerShape(16.dp))
+            modifier = Modifier
+                .clip(RoundedCornerShape(16.dp))
+                .border(0.75.dp, GlassTokens.SpecularBorderBrush, RoundedCornerShape(16.dp))
         ) {
             Icon(Icons.Filled.Refresh, contentDescription = stringResource(R.string.cast_cd_refresh_devices))
         }
@@ -1299,9 +1339,11 @@ private fun ActiveDeviceHero(
     Card(
         shape = heroShape,
         colors = CardDefaults.cardColors(
-            containerColor = if (device.isRemote) MaterialTheme.colorScheme.tertiaryContainer else MaterialTheme.colorScheme.tertiaryContainer
+            containerColor = GlassTokens.FillAccent,
+            contentColor = GlassTokens.TextPrimary
         ),
-        elevation = CardDefaults.cardElevation(defaultElevation = 6.dp)
+        border = BorderStroke(1.25.dp, GlassTokens.VioletBorderBrush),
+        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
     ) {
         Column(
             modifier = Modifier
@@ -1326,18 +1368,19 @@ private fun ActiveDeviceHero(
                         modifier = Modifier
                             .matchParentSize()
                             .background(
-                                color = MaterialTheme.colorScheme.onTertiaryContainer.copy(
-                                    alpha = if (device.isConnecting) 0.18f else 0.12f
+                                color = GlassTokens.VioletPrimary.copy(
+                                    alpha = if (device.isConnecting) 0.30f else 0.22f
                                 ),
                                 shape = CircleShape
-                            ),
+                            )
+                            .border(0.75.dp, GlassTokens.VioletBorderBrush, CircleShape),
                         contentAlignment = Alignment.Center
                     ) {
                         if (device.isConnecting) {
                             CircularProgressIndicator(
                                 modifier = Modifier.size(34.dp),
-                                color = MaterialTheme.colorScheme.onTertiaryContainer,
-                                trackColor = MaterialTheme.colorScheme.onTertiaryContainer.copy(alpha = 0.2f),
+                                color = GlassTokens.VioletHighlight,
+                                trackColor = Color.White.copy(alpha = 0.16f),
                                 strokeWidth = 4.dp,
                                 strokeCap = StrokeCap.Round
                             )
@@ -1345,7 +1388,7 @@ private fun ActiveDeviceHero(
                             Icon(
                                 imageVector = device.icon,
                                 contentDescription = null,
-                                tint = MaterialTheme.colorScheme.onTertiaryContainer
+                                tint = GlassTokens.VioletHighlight
                             )
                         }
                     }
@@ -1359,7 +1402,7 @@ private fun ActiveDeviceHero(
                     Text(
                         text = device.title,
                         style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
-                        color = MaterialTheme.colorScheme.onTertiaryContainer,
+                        color = GlassTokens.TextPrimary,
                         maxLines = 2
                     )
 
@@ -1372,7 +1415,7 @@ private fun ActiveDeviceHero(
                     Text(
                         text = if (device.isConnecting && device.isRemote) stringResource(R.string.cast_connecting_ellipsis) else statusText,
                         style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onTertiaryContainer,
+                        color = GlassTokens.TextSecondary,
                         maxLines = 1
                     )
                     if (device.isRemote) {
@@ -1381,9 +1424,10 @@ private fun ActiveDeviceHero(
                             enabled = !device.isConnecting,
                             shape = RoundedCornerShape(50),
                             colors = ButtonDefaults.buttonColors(
-                                containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
-                                contentColor = MaterialTheme.colorScheme.onErrorContainer
+                                containerColor = GlassTokens.FillErrorFallback,
+                                contentColor = GlassTokens.TextError
                             ),
+                            border = BorderStroke(0.75.dp, GlassTokens.ErrorBorderBrush),
                             modifier = Modifier
                                 .height(46.dp)
                                 .padding(top = 4.dp)
@@ -1412,12 +1456,12 @@ private fun ActiveDeviceHero(
                     Text(
                         text = if (device.isRemote) stringResource(R.string.cast_volume_device) else stringResource(R.string.cast_volume_phone),
                         style = MaterialTheme.typography.titleSmall,
-                        color = MaterialTheme.colorScheme.onTertiaryContainer
+                        color = GlassTokens.TextPrimary
                     )
                     Text(
                         text = buildVolumeLabel(sliderValue, device.volumeRange.endInclusive),
                         style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.onTertiaryContainer
+                        color = GlassTokens.TextSecondary
                     )
                 }
                 val interactionSource = remember { MutableInteractionSource() }
@@ -1438,9 +1482,9 @@ private fun ActiveDeviceHero(
                     },
                     valueRange = device.volumeRange,
                     colors = SliderDefaults.colors(
-                        activeTrackColor = MaterialTheme.colorScheme.tertiary,
-                        inactiveTrackColor = MaterialTheme.colorScheme.tertiary.copy(alpha = 0.2f),
-                        thumbColor = MaterialTheme.colorScheme.onTertiary
+                        activeTrackColor = GlassTokens.VioletPrimary,
+                        inactiveTrackColor = Color.White.copy(alpha = 0.14f),
+                        thumbColor = Color.White
                     ),
                     modifier = Modifier.fillMaxWidth()
                 )
@@ -1462,8 +1506,10 @@ private fun EmptyDeviceState() {
     Card(
         modifier = Modifier.fillMaxWidth(),
         colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.surfaceContainer
+            containerColor = GlassTokens.FillSubtle,
+            contentColor = GlassTokens.TextPrimary
         ),
+        border = BorderStroke(0.75.dp, GlassTokens.SubtleBorderBrush),
         shape = RoundedCornerShape(22.dp)
     ) {
         Column(
@@ -1474,20 +1520,20 @@ private fun EmptyDeviceState() {
             Icon(
                 imageVector = Icons.Filled.Devices,
                 contentDescription = null,
-                tint = MaterialTheme.colorScheme.primary,
+                tint = GlassTokens.VioletHighlight,
                 modifier = Modifier.size(36.dp)
             )
             Text(
                 text = stringResource(R.string.cast_searching),
                 style = MaterialTheme.typography.bodyLarge,
                 textAlign = TextAlign.Center,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
+                color = GlassTokens.TextPrimary
             )
             Text(
                 text = stringResource(R.string.cast_searching_hint),
                 style = MaterialTheme.typography.bodySmall,
                 textAlign = TextAlign.Center,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
+                color = GlassTokens.TextSecondary
             )
         }
     }
@@ -1500,28 +1546,34 @@ private fun CastDeviceRow(
     onDisconnect: () -> Unit
 ) {
     val (containerColor, onContainer) = when {
-        device.isSelected -> MaterialTheme.colorScheme.primaryContainer to MaterialTheme.colorScheme.onPrimaryContainer
-        device.isBluetooth -> MaterialTheme.colorScheme.secondaryContainer to MaterialTheme.colorScheme.onSecondaryContainer
-        else -> MaterialTheme.colorScheme.surfaceVariant to MaterialTheme.colorScheme.onSurface
+        device.isSelected -> GlassTokens.FillAccent to GlassTokens.TextPrimary
+        device.isBluetooth -> GlassTokens.FillStandard to GlassTokens.TextPrimary
+        else -> GlassTokens.FillSubtle to GlassTokens.TextPrimary
     }
 
     val isActiveDevice = device.isSelected && device.connectionState == MediaRouter.RouteInfo.CONNECTION_STATE_CONNECTED
     val scallopShape = RoundedStarShape(sides = 8, curve = 0.10, rotation = 0f)
 
     // Animaciones
-    val infiniteRotation = rememberInfiniteTransition(label = "activeDeviceRotation")
-    val rotation by infiniteRotation.animateFloat(
-        initialValue = 0f,
-        targetValue = 360f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 9000, easing = LinearEasing),
-            repeatMode = RepeatMode.Restart
-        ),
-        label = "deviceRotation"
-    )
+    val motion = LocalGlassMotion.current
+    val rotation = if (isActiveDevice && !motion.reducedMotion) {
+        val infiniteRotation = rememberInfiniteTransition(label = "activeDeviceRotation")
+        val animatedRotation by infiniteRotation.animateFloat(
+            initialValue = 0f,
+            targetValue = 360f,
+            animationSpec = infiniteRepeatable(
+                animation = tween(durationMillis = 9000, easing = LinearEasing),
+                repeatMode = RepeatMode.Restart
+            ),
+            label = "deviceRotation"
+        )
+        animatedRotation
+    } else {
+        0f
+    }
     val backgroundScale by animateFloatAsState(
         targetValue = if (isActiveDevice) 1.16f else 1f,
-        animationSpec = tween(durationMillis = 450, easing = FastOutSlowInEasing),
+        animationSpec = motion.spec(GlassMotionSpecs.SmoothFloat),
         label = "activeDeviceScale"
     )
 
@@ -1548,7 +1600,13 @@ private fun CastDeviceRow(
                 }
             ),
         color = containerColor,
-        tonalElevation = 2.dp
+        contentColor = onContainer,
+        shape = CircleShape,
+        border = BorderStroke(
+            width = if (device.isSelected) 1.25.dp else 0.75.dp,
+            brush = if (device.isSelected) GlassTokens.VioletBorderBrush else GlassTokens.SubtleBorderBrush
+        ),
+        tonalElevation = 0.dp
     ) {
         // Usamos Row con IntrinsicSize.Min para que la altura se adapte al contenido de texto
         // pero permita que el icono se centre verticalmente de forma real.
@@ -1576,7 +1634,7 @@ private fun CastDeviceRow(
                             scaleY = backgroundScale
                         )
                         .background(
-                            color = onContainer.copy(alpha = 0.12f),
+                            color = if (isActiveDevice) GlassTokens.VioletPrimary.copy(alpha = 0.24f) else GlassTokens.FillPill,
                             shape = if (isActiveDevice) scallopShape else CircleShape
                         )
                 )
@@ -1584,7 +1642,7 @@ private fun CastDeviceRow(
                 Icon(
                     imageVector = deviceIcon,
                     contentDescription = null,
-                    tint = onContainer,
+                    tint = if (isActiveDevice || device.isSelected) GlassTokens.VioletHighlight else GlassTokens.TextSecondary,
                     modifier = Modifier.size(24.dp)
                 )
             }
@@ -1694,12 +1752,13 @@ private fun BadgeChip(
     text: String,
     icon: Int? = null,
     iconVector: ImageVector? = null,
-    contentColor: Color = MaterialTheme.colorScheme.onSurface
+    contentColor: Color = GlassTokens.TextPrimary
 ) {
     Row(
         modifier = Modifier
             .clip(RoundedCornerShape(50))
-            .background(contentColor.copy(alpha = 0.08f))
+            .background(contentColor.copy(alpha = 0.12f))
+            .border(0.5.dp, contentColor.copy(alpha = 0.22f), RoundedCornerShape(50))
             .padding(horizontal = 10.dp, vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(6.dp)
@@ -1780,28 +1839,37 @@ private fun QuickSettingTile(
         )
     }
 
-    // El fondo del Tile ahora siempre es surface, pero mantenemos una transición suave si quisieras cambiarlo levemente
-    val containerColor = MaterialTheme.colorScheme.surfaceContainerHigh
-    val contentColor = MaterialTheme.colorScheme.onSurface
+    val containerColor = if (isActive) GlassTokens.FillAccent else GlassTokens.FillSubtle
+    val contentColor = GlassTokens.TextPrimary
 
     // Colores dinámicos para el ICONO (Círculo interno)
+    val motion = LocalGlassMotion.current
     val iconBoxColor by animateColorAsState(
-        targetValue = if (isActive) MaterialTheme.colorScheme.primary else contentColor.copy(alpha = 0.1f),
+        targetValue = if (isActive) GlassTokens.VioletPrimary else GlassTokens.FillPill,
+        animationSpec = motion.spec(GlassMotionSpecs.FastColor),
         label = "iconBoxColor"
     )
     val iconTint by animateColorAsState(
-        targetValue = if (isActive) MaterialTheme.colorScheme.onPrimary else contentColor,
+        targetValue = if (isActive) GlassTokens.TextOnAccent else GlassTokens.TextSecondary,
+        animationSpec = motion.spec(GlassMotionSpecs.FastColor),
         label = "iconTint"
     )
+
+    val tileShape = if (isActive) activeShape else CircleShape
 
     Surface(
         modifier = modifier
             .height(72.dp)
             // Aquí alternamos la forma según el estado
-            .clip(if (isActive) activeShape else CircleShape)
+            .clip(tileShape)
             .clickable(onClick = onClick),
         color = containerColor,
-        contentColor = contentColor
+        contentColor = contentColor,
+        shape = tileShape,
+        border = BorderStroke(
+            width = if (isActive) 1.dp else 0.75.dp,
+            brush = if (isActive) GlassTokens.VioletBorderBrush else GlassTokens.SubtleBorderBrush
+        )
     ) {
         Row(
             modifier = Modifier.padding(horizontal = 16.dp),
@@ -1831,6 +1899,7 @@ private fun QuickSettingTile(
                 Text(
                     text = label,
                     style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                    color = GlassTokens.TextPrimary,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
@@ -1839,7 +1908,7 @@ private fun QuickSettingTile(
                     style = MaterialTheme.typography.bodySmall,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
-                    color = contentColor.copy(alpha = 0.7f)
+                    color = GlassTokens.TextSecondary
                 )
             }
         }
@@ -1850,18 +1919,16 @@ private fun QuickSettingTile(
 private fun ScanningPlaceholderList() {
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         repeat(3) {
-            ShimmerBox(
+            GlassShimmerBox(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(68.dp)
-                    .clip(
-                        RoundedCornerShape(
-                            topStart = 28.dp,
-                            topEnd = 4.dp,
-                            bottomEnd = 28.dp,
-                            bottomStart = 4.dp
-                        )
-                    )
+                    .height(68.dp),
+                shape = RoundedCornerShape(
+                    topStart = 28.dp,
+                    topEnd = 4.dp,
+                    bottomEnd = 28.dp,
+                    bottomStart = 4.dp
+                )
             )
         }
     }
@@ -1869,18 +1936,24 @@ private fun ScanningPlaceholderList() {
 
 @Composable
 private fun ScanningIndicator(isActive: Boolean) {
-    val infinite = rememberInfiniteTransition(label = "scanPulse")
-    val pulse by infinite.animateFloat(
-        initialValue = 0.6f,
-        targetValue = 1.2f,
-        animationSpec = infiniteRepeatable(tween(durationMillis = 900, easing = FastOutSlowInEasing)),
-        label = "pulse"
-    )
-    val prim = MaterialTheme.colorScheme.primary
+    val motion = LocalGlassMotion.current
+    val pulse = if (isActive && !motion.reducedMotion) {
+        val infinite = rememberInfiniteTransition(label = "scanPulse")
+        val animatedPulse by infinite.animateFloat(
+            initialValue = 0.6f,
+            targetValue = 1.2f,
+            animationSpec = infiniteRepeatable(tween(durationMillis = 900, easing = FastOutSlowInEasing)),
+            label = "pulse"
+        )
+        animatedPulse
+    } else {
+        0.9f
+    }
+    val prim = GlassTokens.VioletHighlight
     Box(
         modifier = Modifier
             .size(18.dp)
-            .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.12f), CircleShape),
+            .background(GlassTokens.FillAccent, CircleShape),
         contentAlignment = Alignment.Center
     ) {
         Canvas(modifier = Modifier.size(18.dp)) {

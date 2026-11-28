@@ -23,6 +23,7 @@ import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -47,7 +48,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.ColorScheme
-import androidx.compose.material3.MotionScheme
 import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButtonDefaults
@@ -131,7 +131,19 @@ import fr.spotifeur.presentation.components.LocalMaterialTheme
 import fr.spotifeur.presentation.components.scoped.rememberSmoothProgress
 import fr.spotifeur.presentation.viewmodel.PlayerSheetState
 import fr.spotifeur.presentation.viewmodel.PlayerViewModel
+import fr.spotifeur.ui.glass.GlassMotionDurations
+import fr.spotifeur.ui.glass.GlassMotionEasing
+import fr.spotifeur.ui.glass.GlassMotionSpecs
+import fr.spotifeur.ui.glass.GlassMotionSprings
+import fr.spotifeur.ui.glass.GlassShapes
+import fr.spotifeur.ui.glass.GlassSurface
+import fr.spotifeur.ui.glass.GlassTier
+import fr.spotifeur.ui.glass.GlassTokens
+import fr.spotifeur.ui.glass.GlassTypography
+import fr.spotifeur.ui.glass.LocalGlassMotion
 import fr.spotifeur.ui.theme.GoogleSansRounded
+import fr.spotifeur.ui.theme.SpotifeurStatusBarStyle
+import androidx.compose.ui.graphics.lerp as lerpColor
 import fr.spotifeur.utils.formatDuration
 import kotlinx.collections.immutable.ImmutableList
 import kotlinx.coroutines.Dispatchers
@@ -300,15 +312,37 @@ fun FullPlayerContent(
     // OPTIMIZATION: Use passed provider instead of collecting flow
     val totalDurationValue = totalDurationProvider()
 
-    val playerOnBaseColor = LocalMaterialTheme.current.onPrimaryContainer
-    val playerAccentColor = LocalMaterialTheme.current.primary
-    val playerOnAccentColor = LocalMaterialTheme.current.onPrimary
-    val transportPlayPauseColors = expressivePlayPauseButtonColors(LocalMaterialTheme.current)
-    val transportSkipColors = expressiveSkipButtonColors(LocalMaterialTheme.current)
-    val progressActiveColor = playerOnBaseColor
+    val artworkAccent = LocalMaterialTheme.current.primary.takeIf {
+        it != Color.Transparent && it != Color.Unspecified
+    } ?: GlassTokens.VioletAccent
+    val playerOnBaseColor = GlassTokens.TextPrimary
+    val playerAccentColor = GlassTokens.TextPrimary
+    val playerOnAccentColor = GlassTokens.FillElevated
+    val transportPlayPauseColors = remember(artworkAccent) {
+        TransportButtonColors(
+            container = lerpColor(GlassTokens.VioletPrimary, artworkAccent, 0.24f),
+            content = GlassTokens.TextOnAccent,
+        )
+    }
+    val transportSkipColors = TransportButtonColors(
+        container = GlassTokens.FillElevated,
+        content = GlassTokens.TextPrimary,
+    )
+    val progressActiveColor = remember(artworkAccent) {
+        lerpColor(GlassTokens.VioletHighlight, artworkAccent, 0.35f)
+    }
 
-    val placeholderColor = playerOnBaseColor.copy(alpha = 0.1f)
-    val placeholderOnColor = playerOnBaseColor.copy(alpha = 0.2f)
+    val placeholderColor = GlassTokens.FillSubtle
+    val placeholderOnColor = GlassTokens.FillStandard
+
+    if (currentSheetState == PlayerSheetState.EXPANDED && !showLyricsSheet) {
+        SpotifeurStatusBarStyle(
+            color = Color.Transparent,
+            useDarkIcons = false,
+            navigationColor = Color.Transparent,
+            useDarkNavigationIcons = false,
+        )
+    }
 
     val isLandscape =
         LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE
@@ -503,9 +537,9 @@ fun FullPlayerContent(
             onLyricsClick = onLyricsClick,
             playerOnBaseColor = playerOnBaseColor,
             playerViewModel = playerViewModel,
-            gradientEdgeColor = LocalMaterialTheme.current.primaryContainer,
-            chipColor = playerOnAccentColor.copy(alpha = 0.8f),
-            chipContentColor = playerAccentColor,
+            gradientEdgeColor = GlassTokens.CanvasBlack,
+            chipColor = GlassTokens.FillElevated,
+            chipContentColor = GlassTokens.TextPrimary,
             onQueueClick = onSongMetadataQueueClick,
             onArtistClick = onSongMetadataArtistClick,
             isPlayingProvider = isPlayingProvider
@@ -526,9 +560,9 @@ fun FullPlayerContent(
             onLyricsClick = onLyricsClick,
             playerOnBaseColor = playerOnBaseColor,
             playerViewModel = playerViewModel,
-            gradientEdgeColor = LocalMaterialTheme.current.primaryContainer,
-            chipColor = playerOnAccentColor.copy(alpha = 0.8f),
-            chipContentColor = playerAccentColor,
+            gradientEdgeColor = GlassTokens.CanvasBlack,
+            chipColor = GlassTokens.FillElevated,
+            chipContentColor = GlassTokens.TextPrimary,
             onQueueClick = onSongMetadataQueueClick,
             onArtistClick = onSongMetadataArtistClick,
             isPlayingProvider = isPlayingProvider
@@ -593,18 +627,23 @@ fun FullPlayerContent(
             }
         },
         topBar = {
+            val motion = LocalGlassMotion.current
             // MD3: TopAppBar 在竖屏时滑入，横屏时向上滑出淡出
             AnimatedVisibility(
                 visible = !isLandscape,
-                enter = fadeIn(animationSpec = tween(350, easing = FastOutSlowInEasing)) +
+                enter = fadeIn(animationSpec = motion.spec(GlassMotionSpecs.SmoothFloat)) +
                         slideInVertically(
                             initialOffsetY = { -it / 2 },
-                            animationSpec = tween(350, easing = FastOutSlowInEasing)
+                            animationSpec = motion.spec(
+                                tween(GlassMotionDurations.Smooth, easing = GlassMotionEasing.Standard)
+                            )
                         ),
-                exit = fadeOut(animationSpec = tween(220, easing = FastOutSlowInEasing)) +
+                exit = fadeOut(animationSpec = motion.spec(GlassMotionSpecs.FastFloat)) +
                        slideOutVertically(
                            targetOffsetY = { -it / 2 },
-                           animationSpec = tween(220, easing = FastOutSlowInEasing)
+                           animationSpec = motion.spec(
+                               tween(GlassMotionDurations.Standard, easing = GlassMotionEasing.Accelerate)
+                           )
                        )
             ) {
                 TopAppBar(
@@ -617,7 +656,7 @@ fun FullPlayerContent(
                     },
                     colors = TopAppBarDefaults.topAppBarColors(
                         containerColor = Color.Transparent,
-                        titleContentColor = LocalMaterialTheme.current.onPrimaryContainer,
+                        titleContentColor = GlassTokens.TextSecondary,
                     ),
                     title = {
                         Text(
@@ -625,25 +664,24 @@ fun FullPlayerContent(
                             text = stringResource(R.string.player_now_playing),
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
-                            style = MaterialTheme.typography.labelLargeEmphasized,
+                            style = GlassTypography.chipLabel,
+                            color = GlassTokens.TextSecondary,
                             fontWeight = FontWeight.SemiBold
                         )
                     },
                     navigationIcon = {
                         Box(
                             modifier = Modifier
-                                // Ancho total = 14dp de padding + 42dp del botón
                                 .width(56.dp)
                                 .height(42.dp),
-                            // 2. Alinea el contenido (el botón) al final (derecha) y centrado verticalmente
                             contentAlignment = Alignment.CenterEnd
                         ) {
-                            // 3. Tu botón circular original, sin cambios
                             Box(
                                 modifier = Modifier
                                     .size(42.dp)
                                     .clip(CircleShape)
-                                    .background(playerOnAccentColor.copy(alpha = 0.7f))
+                                    .background(GlassTokens.FillElevated)
+                                    .border(1.dp, GlassTokens.SpecularBorderBrush, CircleShape)
                                     .clickable(onClick = onCollapse),
                                 contentAlignment = Alignment.Center
                             ) {
@@ -659,14 +697,15 @@ fun FullPlayerContent(
                         Row(
                             modifier = Modifier
                                 .padding(end = 14.dp),
-                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Box(
                                 modifier = Modifier
                                     .size(height = 42.dp, width = 50.dp)
                                     .clip(CircleShape)
-                                    .background(playerOnAccentColor.copy(alpha = 0.7f))
+                                    .background(GlassTokens.FillElevated)
+                                    .border(1.dp, GlassTokens.SpecularBorderBrush, CircleShape)
                                     .clickable { showOutputSheet = true },
                                 contentAlignment = Alignment.Center
                             ) {
@@ -680,7 +719,8 @@ fun FullPlayerContent(
                                 modifier = Modifier
                                     .size(height = 42.dp, width = 50.dp)
                                     .clip(CircleShape)
-                                    .background(playerOnAccentColor.copy(alpha = 0.7f))
+                                    .background(GlassTokens.FillElevated)
+                                    .border(1.dp, GlassTokens.SpecularBorderBrush, CircleShape)
                                     .clickable {
                                         showSongInfoBottomSheet = true
                                         onShowQueueClicked()
@@ -697,7 +737,8 @@ fun FullPlayerContent(
                                 modifier = Modifier
                                     .size(42.dp)
                                     .clip(CircleShape)
-                                    .background(playerOnAccentColor.copy(alpha = 0.7f))
+                                    .background(GlassTokens.FillElevated)
+                                    .border(1.dp, GlassTokens.SpecularBorderBrush, CircleShape)
                                     .clickable { onShowSongOptions(song.copy(duration = totalDurationProvider().takeIf { it > 0 } ?: song.duration)) },
                                 contentAlignment = Alignment.Center
                             ) {
@@ -713,12 +754,13 @@ fun FullPlayerContent(
             }
         }
     ) { paddingValues ->
+        val motion = LocalGlassMotion.current
         // MD3: 方向变化时先 alpha=0 再淡入新布局，避免双布局同时测量导致错位
         var contentVisible by remember(isLandscape) { mutableStateOf(false) }
         LaunchedEffect(isLandscape) { contentVisible = true }
         val contentAlpha by animateFloatAsState(
             targetValue = if (contentVisible) 1f else 0f,
-            animationSpec = tween(durationMillis = 380, easing = FastOutSlowInEasing),
+            animationSpec = motion.spec(GlassMotionSpecs.SmoothFloat),
             label = "orientationAlpha"
         )
         Box(
@@ -745,16 +787,21 @@ fun FullPlayerContent(
             }
         }
     }
+    val sheetMotion = LocalGlassMotion.current
     AnimatedVisibility(
         visible = showLyricsSheet,
         enter = slideInVertically(
             initialOffsetY = { it / 5 },
-            animationSpec = tween(durationMillis = 220, easing = FastOutSlowInEasing)
-        ) + fadeIn(animationSpec = tween(durationMillis = 160)),
+            animationSpec = sheetMotion.spec(
+                tween(durationMillis = GlassMotionDurations.Standard, easing = GlassMotionEasing.Decelerate)
+            )
+        ) + fadeIn(animationSpec = sheetMotion.spec(GlassMotionSpecs.FastFloat)),
         exit = slideOutVertically(
             targetOffsetY = { it / 6 },
-            animationSpec = tween(durationMillis = 180, easing = FastOutSlowInEasing)
-        ) + fadeOut(animationSpec = tween(durationMillis = 120))
+            animationSpec = sheetMotion.spec(
+                tween(durationMillis = GlassMotionDurations.Fast, easing = GlassMotionEasing.Accelerate)
+            )
+        ) + fadeOut(animationSpec = sheetMotion.spec(GlassMotionSpecs.FastExitFloat))
     ) {
         LyricsSheet(
             stablePlayerStateFlow = playerViewModel.stablePlayerState,
@@ -835,15 +882,13 @@ private fun FullPlayerAlbumCoverSection(
     modifier: Modifier = Modifier
 ) {
     val shouldDelay = loadingTweaks.delayAll || loadingTweaks.delayAlbumCarousel
+    val motion = LocalGlassMotion.current
     val shouldApplyPausedScale = !isPlayingProvider() && !playWhenReadyProvider()
-    // Use a short deterministic tween instead of spring(StiffnessLow). The original
-    // spring took ~1s to settle, producing ~60 frames of graphicsLayer invalidations
-    // that overlapped with any subsequent sheet-collapse gesture. A 260 ms tween
-    // finishes well before the user can start the next gesture, keeping the album
-    // art's "pause squish" visible but removing the long tail of frame work.
+    // Use a short deterministic GlassMotion tween instead of spring(StiffnessLow) so
+    // the "pause squish" settles quickly before any subsequent sheet-collapse gesture.
     val albumArtScale by animateFloatAsState(
         targetValue = if (shouldApplyPausedScale) 0.95f else 1f,
-        animationSpec = tween(durationMillis = 260, easing = FastOutSlowInEasing),
+        animationSpec = motion.spec(GlassMotionSpecs.StandardFloat),
         label = "AlbumArtScale"
     )
 
@@ -942,8 +987,8 @@ private fun FullPlayerControlsSection(
     onRepeatToggle: () -> Unit,
     onFavoriteToggle: () -> Unit
 ) {
-    val motionScheme = remember { MotionScheme.expressive() }
-    val controlSpatialSpec = remember { motionScheme.fastSpatialSpec<Float>() }
+    val motion = LocalGlassMotion.current
+    val controlSpatialSpec = remember(motion) { motion.spec(GlassMotionSprings.snappy<Float>()) }
     val shouldDelay = loadingTweaks.delayAll || loadingTweaks.delayControls
 
     DelayedContent(
@@ -986,7 +1031,9 @@ private fun FullPlayerControlsSection(
                 colorPreviousButton = transportSkipColors.container,
                 colorNextButton = transportSkipColors.container,
                 tintPreviousIcon = transportSkipColors.content,
-                tintNextIcon = transportSkipColors.content
+                tintNextIcon = transportSkipColors.content,
+                otherButtonsBorderBrush = GlassTokens.SpecularBorderBrush,
+                playPauseBorderBrush = GlassTokens.VioletBorderBrush,
             )
 
             Spacer(modifier = Modifier.height(14.dp))
@@ -1037,9 +1084,9 @@ private fun FullPlayerProgressSection(
         isPlayingProvider = isPlayingProvider,
         currentSheetState = currentSheetState,
         activeTrackColor = progressActiveColor,
-        inactiveTrackColor = playerOnBaseColor.copy(alpha = 0.2f),
+        inactiveTrackColor = Color.White.copy(alpha = 0.18f),
         thumbColor = progressActiveColor,
-        timeTextColor = playerOnBaseColor,
+        timeTextColor = GlassTokens.TextSecondary,
         allowRealtimeUpdates = allowRealtimeUpdates,
         isSheetDragGestureActive = isSheetDragGestureActive,
         loadingTweaks = loadingTweaks
@@ -1146,10 +1193,10 @@ private fun FullPlayerSongMetadataSection(
             song = song,
             currentSongArtists = currentSongArtists,
             expansionFractionProvider = expansionFractionProvider,
-            textColor = playerOnBaseColor,
-            artistTextColor = playerOnBaseColor.copy(alpha = 0.7f),
+            textColor = GlassTokens.TextPrimary,
+            artistTextColor = GlassTokens.TextSecondary,
             playerViewModel = playerViewModel,
-            gradientEdgeColor = gradientEdgeColor,
+            gradientEdgeColor = GlassTokens.CanvasBlack,
             chipColor = chipColor,
             chipContentColor = chipContentColor,
             onClickLyrics = onLyricsClick,
@@ -1289,31 +1336,32 @@ private fun SongMetadataDisplaySection(
         val isBuffering = stablePlayerState.isBuffering
 
 
+        val bufferingMotion = LocalGlassMotion.current
         AnimatedVisibility(
             visible = isBuffering,
             enter = scaleIn(
                 initialScale = 0.85f,
-                animationSpec = tween(
-                    durationMillis = 400,
-                    delayMillis = 80,
-                    easing = FastOutSlowInEasing
+                animationSpec = bufferingMotion.spec(
+                    tween(
+                        durationMillis = GlassMotionDurations.Smooth,
+                        delayMillis = 80,
+                        easing = GlassMotionEasing.Standard
+                    )
                 )
             ) + fadeIn(
-                animationSpec = tween(
-                    durationMillis = 300,
-                    delayMillis = 80
+                animationSpec = bufferingMotion.spec(
+                    tween(
+                        durationMillis = GlassMotionDurations.Standard,
+                        delayMillis = 80,
+                        easing = GlassMotionEasing.Decelerate
+                    )
                 )
             ),
             exit = scaleOut(
                 targetScale = 0.85f,
-                animationSpec = tween(
-                    durationMillis = 300,
-                    easing = FastOutSlowInEasing
-                )
+                animationSpec = bufferingMotion.spec(GlassMotionSpecs.FastFloat)
             ) + fadeOut(
-                animationSpec = tween(
-                    durationMillis = 200
-                )
+                animationSpec = bufferingMotion.spec(GlassMotionSpecs.FastExitFloat)
             )
         ) {
             Surface(
@@ -1334,47 +1382,52 @@ private fun SongMetadataDisplaySection(
         }
 
         if (!showQueueButton) {
-            FilledIconButton(
-                modifier = Modifier.size(width = 48.dp, height = 48.dp),
-                colors = IconButtonDefaults.filledIconButtonColors(
-                    containerColor = chipColor,
-                    contentColor = chipContentColor
-                ),
-                onClick = onClickLyrics,
+            Box(
+                modifier = Modifier
+                    .size(48.dp)
+                    .clip(CircleShape)
+                    .background(GlassTokens.FillElevated)
+                    .border(1.dp, GlassTokens.SpecularBorderBrush, CircleShape)
+                    .clickable(onClick = onClickLyrics),
+                contentAlignment = Alignment.Center
             ) {
                 Icon(
                     painter = painterResource(R.drawable.rounded_lyrics_24),
-                    contentDescription = stringResource(R.string.common_lyrics)
+                    contentDescription = stringResource(R.string.common_lyrics),
+                    tint = GlassTokens.TextPrimary
                 )
             }
         }
         if (showQueueButton) {
+            val lyricsShape = RoundedCornerShape(topStart = 50.dp, topEnd = 6.dp, bottomStart = 50.dp, bottomEnd = 6.dp)
             Box(
                 modifier = Modifier
                     .size(height = 42.dp, width = 50.dp)
-                    .clip(RoundedCornerShape(topStart = 50.dp, topEnd = 6.dp, bottomStart = 50.dp, bottomEnd = 6.dp))
-                    .background(chipColor)
+                    .clip(lyricsShape)
+                    .background(GlassTokens.FillElevated)
+                    .border(1.dp, GlassTokens.SpecularBorderBrush, lyricsShape)
                     .clickable { onClickLyrics() },
                 contentAlignment = Alignment.Center
             ) {
                 Icon(
                     painter = painterResource(R.drawable.rounded_lyrics_24),
                     contentDescription = stringResource(R.string.common_lyrics),
-                    tint = chipContentColor
+                    tint = GlassTokens.TextPrimary
                 )
             }
             Box(
                 modifier = Modifier
                     .size(height = 42.dp, width = 50.dp)
                     .clip(CircleShape)
-                    .background(chipColor)
+                    .background(GlassTokens.FillElevated)
+                    .border(1.dp, GlassTokens.SpecularBorderBrush, CircleShape)
                     .clickable { onClickQueue() },
                 contentAlignment = Alignment.Center
             ) {
                 Icon(
                     painter = painterResource(R.drawable.rounded_queue_music_24),
                     contentDescription = stringResource(R.string.player_cd_open_queue),
-                    tint = chipContentColor
+                    tint = GlassTokens.TextPrimary
                 )
             }
         }
@@ -1676,13 +1729,15 @@ private fun EfficientTimeLabels(
         }
 
         if (!audioMetaLabel.isNullOrBlank()) {
-            Surface(
+            GlassSurface(
                 modifier = Modifier
                     .align(Alignment.Center)
                     .padding(horizontal = 58.dp),
-                shape = RoundedCornerShape(999.dp),
-                color = textColor.copy(alpha = 0.14f),
-                contentColor = textColor.copy(alpha = 0.96f)
+                shape = GlassShapes.pill,
+                tier = GlassTier.Subtle,
+                borderWidth = 0.75.dp,
+                borderBrush = GlassTokens.SubtleBorderBrush,
+                includeSheen = false,
             ) {
                 Text(
                     text = audioMetaLabel,
@@ -1690,6 +1745,7 @@ private fun EfficientTimeLabels(
                         fontWeight = FontWeight.Medium,
                         fontSize = 11.sp
                     ),
+                    color = GlassTokens.TextSecondary,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.padding(horizontal = 10.dp, vertical = 3.dp)
@@ -1805,21 +1861,22 @@ private fun DelayedContent(
                 .coerceIn(0f, 1f)
         }
     }
+    val motion = LocalGlassMotion.current
     val contentBlendAlpha by animateFloatAsState(
         targetValue = if (isDelayGateOpen) 1f else 0f,
         animationSpec = if (isDelayGateOpen) {
-            tween(durationMillis = 260, easing = FastOutSlowInEasing)
+            motion.spec(GlassMotionSpecs.StandardFloat)
         } else {
-            tween(durationMillis = 140, easing = FastOutSlowInEasing)
+            motion.spec(GlassMotionSpecs.FastFloat)
         },
         label = "DelayedContentBlendAlpha"
     )
     val placeholderBlendAlpha by animateFloatAsState(
         targetValue = if (isDelayGateOpen) 0f else 1f,
         animationSpec = if (isDelayGateOpen) {
-            tween(durationMillis = 360, easing = FastOutSlowInEasing)
+            motion.spec(GlassMotionSpecs.SmoothFloat)
         } else {
-            tween(durationMillis = 140, easing = FastOutSlowInEasing)
+            motion.spec(GlassMotionSpecs.FastFloat)
         },
         label = "DelayedPlaceholderBlendAlpha"
     )
@@ -2293,41 +2350,27 @@ private fun BottomToggleRow(
 ) {
     val isFavorite = isFavoriteProvider()
     val rowCorners = 60.dp
-    val inactiveBg = LocalMaterialTheme.current.onSurface.copy(alpha = 0.07f)
-    val inactiveContentColor = LocalMaterialTheme.current.onSurface
-
+    val rowShape = AbsoluteSmoothCornerShape(
+        cornerRadiusBL = rowCorners,
+        smoothnessAsPercentTR = 60,
+        cornerRadiusBR = rowCorners,
+        smoothnessAsPercentBL = 60,
+        cornerRadiusTL = rowCorners,
+        smoothnessAsPercentBR = 60,
+        cornerRadiusTR = rowCorners,
+        smoothnessAsPercentTL = 60
+    )
 
     Box(
-        modifier = modifier.background(
-            color = LocalMaterialTheme.current.surfaceContainerLowest.copy(alpha = 0.7f),
-            shape = AbsoluteSmoothCornerShape(
-                cornerRadiusBL = rowCorners,
-                smoothnessAsPercentTR = 60,
-                cornerRadiusBR = rowCorners,
-                smoothnessAsPercentBL = 60,
-                cornerRadiusTL = rowCorners,
-                smoothnessAsPercentBR = 60,
-                cornerRadiusTR = rowCorners,
-                smoothnessAsPercentTL = 60
-            )
-        )
+        modifier = modifier
+            .background(color = GlassTokens.FillStandard, shape = rowShape)
+            .border(width = 1.dp, brush = GlassTokens.SpecularBorderBrush, shape = rowShape)
     ) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(6.dp)
-                .clip(
-                    AbsoluteSmoothCornerShape(
-                        cornerRadiusBL = rowCorners,
-                        smoothnessAsPercentTR = 60,
-                        cornerRadiusBR = rowCorners,
-                        smoothnessAsPercentBL = 60,
-                        cornerRadiusTL = rowCorners,
-                        smoothnessAsPercentBR = 60,
-                        cornerRadiusTR = rowCorners,
-                        smoothnessAsPercentTL = 60
-                    )
-                )
+                .clip(rowShape)
                 .background(Color.Transparent),
             horizontalArrangement = Arrangement.spacedBy(6.dp),
             verticalAlignment = Alignment.CenterVertically
@@ -2338,11 +2381,13 @@ private fun BottomToggleRow(
                 modifier = commonModifier,
                 active = isShuffleEnabled,
                 enabled = !isShuffleTransitionInProgress,
-                activeColor = LocalMaterialTheme.current.primaryFixed,
+                activeColor = GlassTokens.FillAccent,
                 activeCornerRadius = rowCorners,
-                activeContentColor = LocalMaterialTheme.current.onPrimaryFixed,
-                inactiveColor = inactiveBg,
-                inactiveContentColor = inactiveContentColor,
+                activeContentColor = GlassTokens.VioletHighlight,
+                inactiveColor = GlassTokens.FillSubtle,
+                inactiveContentColor = GlassTokens.TextSecondary,
+                borderBrush = GlassTokens.VioletBorderBrush,
+                inactiveBorderBrush = GlassTokens.SubtleBorderBrush,
                 onClick = onShuffleToggle,
                 iconId = R.drawable.rounded_shuffle_24,
                 contentDesc = "Aleatorio"
@@ -2356,11 +2401,13 @@ private fun BottomToggleRow(
             ToggleSegmentButton(
                 modifier = commonModifier,
                 active = repeatActive,
-                activeColor = LocalMaterialTheme.current.secondaryFixed,
+                activeColor = GlassTokens.FillAccent,
                 activeCornerRadius = rowCorners,
-                activeContentColor = LocalMaterialTheme.current.onSecondaryFixed,
-                inactiveColor = inactiveBg,
-                inactiveContentColor = inactiveContentColor,
+                activeContentColor = GlassTokens.VioletHighlight,
+                inactiveColor = GlassTokens.FillSubtle,
+                inactiveContentColor = GlassTokens.TextSecondary,
+                borderBrush = GlassTokens.VioletBorderBrush,
+                inactiveBorderBrush = GlassTokens.SubtleBorderBrush,
                 onClick = onRepeatToggle,
                 iconId = repeatIcon,
                 contentDesc = "Repetir"
@@ -2368,11 +2415,13 @@ private fun BottomToggleRow(
             ToggleSegmentButton(
                 modifier = commonModifier,
                 active = isFavorite,
-                activeColor = LocalMaterialTheme.current.tertiaryFixed,
+                activeColor = GlassTokens.FillAccent,
                 activeCornerRadius = rowCorners,
-                activeContentColor = LocalMaterialTheme.current.onTertiaryFixed,
-                inactiveColor = inactiveBg,
-                inactiveContentColor = inactiveContentColor,
+                activeContentColor = GlassTokens.VioletHighlight,
+                inactiveColor = GlassTokens.FillSubtle,
+                inactiveContentColor = GlassTokens.TextSecondary,
+                borderBrush = GlassTokens.VioletBorderBrush,
+                inactiveBorderBrush = GlassTokens.SubtleBorderBrush,
                 onClick = onFavoriteToggle,
                 iconId = if (isFavorite) R.drawable.round_favorite_24 else R.drawable.rounded_favorite_24,
                 contentDesc = "Favorito"

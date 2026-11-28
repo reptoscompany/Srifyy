@@ -3,7 +3,12 @@ package fr.spotifeur.presentation.screens
 import fr.spotifeur.presentation.components.SmartImageListTargetSize
 import fr.spotifeur.utils.formatSongCount
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.expandHorizontally
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.animation.shrinkHorizontally
 import fr.spotifeur.presentation.components.label
 import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.customActions
@@ -51,9 +56,24 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Search
+import fr.spotifeur.ui.glass.GlassCard
+import fr.spotifeur.ui.glass.GlassCircleIconButton
+import fr.spotifeur.ui.glass.GlassEmptyState
+import fr.spotifeur.ui.glass.GlassMotionSpecs
+import fr.spotifeur.ui.glass.GlassMotionSprings
+import fr.spotifeur.ui.glass.GlassShapes
+import fr.spotifeur.ui.glass.GlassSpacing
+import fr.spotifeur.ui.glass.GlassSurface
+import fr.spotifeur.ui.glass.GlassTier
+import fr.spotifeur.ui.glass.GlassTokens
+import fr.spotifeur.ui.glass.GlassTonalButton
+import fr.spotifeur.ui.glass.GlassTypography
+import fr.spotifeur.ui.glass.LocalGlassMotion
+import fr.spotifeur.ui.glass.glassPressScale
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ColorScheme
@@ -144,52 +164,40 @@ import fr.spotifeur.ui.theme.ExpTitleTypography
 
 @Composable
 fun SearchResultSectionHeader(title: String) {
-    Text(
-        text = title,
-        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(vertical = 8.dp, horizontal = 4.dp)
-    )
-}
-
-@Composable
-fun EmptySearchResults(searchQuery: String, colorScheme: ColorScheme) {
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(vertical = 32.dp),
-        horizontalAlignment = Alignment.CenterHorizontally
+            .padding(vertical = 8.dp, horizontal = 4.dp)
     ) {
-        Icon(
-            imageVector = Icons.Rounded.Search,
-            contentDescription = stringResource(R.string.search_cd_no_results),
+        Text(
+            text = title,
+            style = GlassTypography.sectionTitle,
+            color = GlassTokens.TextPrimary,
+        )
+        Spacer(modifier = Modifier.height(6.dp))
+        Box(
             modifier = Modifier
-                .size(80.dp)
-                .padding(bottom = 16.dp),
-            tint = colorScheme.primary.copy(alpha = 0.6f)
-        )
-
-        Text(
-            text = if (searchQuery.isNotBlank()) {
-                stringResource(R.string.search_no_results_for_query, searchQuery)
-            } else {
-                stringResource(R.string.search_nothing_found)
-            },
-            style = MaterialTheme.typography.titleLarge,
-            textAlign = TextAlign.Center,
-            fontWeight = FontWeight.Bold
-        )
-
-        Spacer(modifier = Modifier.height(8.dp))
-
-        Text(
-            text = stringResource(R.string.search_try_different_or_filters),
-            style = MaterialTheme.typography.bodyLarge,
-            color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.7f),
-            textAlign = TextAlign.Center
+                .fillMaxWidth()
+                .height(1.dp)
+                .background(GlassTokens.SubtleBorderBrush)
         )
     }
+}
+
+@Composable
+fun EmptySearchResults(searchQuery: String, @Suppress("UNUSED_PARAMETER") colorScheme: ColorScheme) {
+    GlassEmptyState(
+        title = if (searchQuery.isNotBlank()) {
+            stringResource(R.string.search_no_results_for_query, searchQuery)
+        } else {
+            stringResource(R.string.search_nothing_found)
+        },
+        subtitle = stringResource(R.string.search_try_different_or_filters),
+        icon = Icons.Rounded.Search,
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(top = 24.dp),
+    )
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -204,60 +212,30 @@ fun SearchResultAlbumItem(
     onLongPress: () -> Unit = {},
     onSelectionToggle: () -> Unit = {}
 ) {
-    val itemShape = remember {
-        AbsoluteSmoothCornerShape(
-            cornerRadiusTL = 26.dp,
-            smoothnessAsPercentTR = 60,
-            cornerRadiusTR = 26.dp,
-            smoothnessAsPercentBR = 60,
-            cornerRadiusBR = 26.dp,
-            smoothnessAsPercentBL = 60,
-            cornerRadiusBL = 26.dp,
-            smoothnessAsPercentTL = 60
-        )
-    }
-
+    val motion = LocalGlassMotion.current
+    val itemShape = GlassShapes.md
     val selectionScale by animateFloatAsState(
         targetValue = if (isSelected) 0.98f else 1f,
-        animationSpec = tween(durationMillis = 200),
+        animationSpec = motion.spec(GlassMotionSprings.snappy()),
         label = "albumSelectionScale"
     )
-    val selectionBorderWidth by animateDpAsState(
-        targetValue = if (isSelected) 2.dp else 0.dp,
-        animationSpec = tween(durationMillis = 200),
-        label = "albumSelectionBorder"
-    )
 
-    Card(
-        shape = itemShape,
-        colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.surfaceContainerLow
-        ),
+    GlassCard(
+        onClick = {
+            if (isSelectionMode) {
+                onSelectionToggle()
+            } else {
+                onOpenClick()
+            }
+        },
+        onLongClick = onLongPress,
         modifier = Modifier
             .fillMaxWidth()
-            .scale(selectionScale)
-            .then(
-                if (isSelected) {
-                    Modifier.border(
-                        width = selectionBorderWidth,
-                        color = MaterialTheme.colorScheme.primary,
-                        shape = itemShape
-                    )
-                } else {
-                    Modifier
-                }
-            )
-            .clip(itemShape)
-            .combinedClickable(
-                onClick = {
-                    if (isSelectionMode) {
-                        onSelectionToggle()
-                    } else {
-                        onOpenClick()
-                    }
-                },
-                onLongClick = onLongPress
-            )
+            .scale(selectionScale),
+        shape = itemShape,
+        tier = if (isSelected) GlassTier.Accent else GlassTier.Subtle,
+        borderWidth = if (isSelected) 1.5.dp else 1.dp,
+        borderBrush = if (isSelected) GlassTokens.VioletBorderBrush else GlassTokens.SubtleBorderBrush,
     ) {
         Box(modifier = Modifier.fillMaxWidth()) {
             Row(
@@ -268,11 +246,12 @@ fun SearchResultAlbumItem(
             ) {
                 SmartImage(
                     model = album.albumArtUriString,
-                    contentDescription = "Album Art: ${album.title}",
+                    contentDescription = stringResource(R.string.common_album_art_for_title, album.title),
                     targetSize = SmartImageListTargetSize,
+                    shape = GlassShapes.sm,
                     modifier = Modifier
                         .size(56.dp)
-                        .clip(itemShape)
+                        .border(0.75.dp, GlassTokens.SubtleBorderBrush, GlassShapes.sm)
                 )
                 Spacer(Modifier.width(12.dp))
                 Column(
@@ -281,39 +260,52 @@ fun SearchResultAlbumItem(
                 ) {
                     Text(
                         text = album.title,
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.Bold,
+                        style = GlassTypography.cardTitle,
+                        color = GlassTokens.TextPrimary,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
+                    Spacer(Modifier.height(2.dp))
                     Text(
                         text = album.artist,
-                        style = MaterialTheme.typography.bodySmall,
+                        style = GlassTypography.cardSubtitle,
+                        color = GlassTokens.TextSecondary,
                         maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                        overflow = TextOverflow.Ellipsis
                     )
                 }
-                FilledIconButton(
+                Spacer(Modifier.width(8.dp))
+                val playAlbumCd = stringResource(R.string.common_play_album)
+                GlassCircleIconButton(
                     onClick = onPlayClick,
-                    modifier = Modifier.size(40.dp),
-                    shape = CircleShape,
-                    colors = IconButtonDefaults.filledIconButtonColors(
-                        containerColor = MaterialTheme.colorScheme.secondary.copy(alpha = 0.8f),
-                        contentColor = MaterialTheme.colorScheme.onSecondary
-                    )
+                    contentDescription = playAlbumCd,
+                    size = 40.dp,
+                    tier = GlassTier.Accent,
+                    borderBrush = GlassTokens.VioletBorderBrush,
                 ) {
-                    Icon(Icons.Rounded.PlayArrow, contentDescription = stringResource(R.string.common_play_album), modifier = Modifier.size(24.dp))
+                    Icon(
+                        imageVector = Icons.Rounded.PlayArrow,
+                        contentDescription = null,
+                        tint = GlassTokens.TextPrimary,
+                        modifier = Modifier.size(22.dp)
+                    )
                 }
             }
-            if (isSelectionMode && isSelected) {
+            AnimatedVisibility(
+                visible = isSelectionMode && isSelected,
+                modifier = Modifier
+                    .align(Alignment.TopEnd)
+                    .padding(8.dp),
+                enter = fadeIn(motion.spec(GlassMotionSpecs.VeryFastFloat)) +
+                    scaleIn(initialScale = 0.8f, animationSpec = motion.spec(GlassMotionSprings.snappy())),
+                exit = fadeOut(motion.spec(GlassMotionSpecs.FastExitFloat)) +
+                    scaleOut(targetScale = 0.8f, animationSpec = motion.spec(GlassMotionSpecs.FastExitFloat)),
+            ) {
                 Box(
                     modifier = Modifier
-                        .align(Alignment.TopEnd)
-                        .padding(8.dp)
                         .size(24.dp)
                         .background(
-                            color = MaterialTheme.colorScheme.primary,
+                            color = GlassTokens.VioletPrimary,
                             shape = CircleShape
                         ),
                     contentAlignment = Alignment.Center
@@ -321,7 +313,7 @@ fun SearchResultAlbumItem(
                     Text(
                         text = selectionIndex?.toString() ?: "✓",
                         style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onPrimary,
+                        color = GlassTokens.TextOnAccent,
                         fontWeight = FontWeight.Bold
                     )
                 }
@@ -338,28 +330,13 @@ fun SearchResultArtistItem(
     onPlayClick: () -> Unit,
     onLongPress: () -> Unit = {},
 ) {
-    val itemShape = remember {
-        AbsoluteSmoothCornerShape(
-            cornerRadiusTL = 26.dp,
-            smoothnessAsPercentTR = 60,
-            cornerRadiusTR = 26.dp,
-            smoothnessAsPercentBR = 60,
-            cornerRadiusBR = 26.dp,
-            smoothnessAsPercentBL = 60,
-            cornerRadiusBL = 26.dp,
-            smoothnessAsPercentTL = 60
-        )
-    }
-
-    Card(
-        shape = itemShape,
-        colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.surfaceContainerLow
-        ),
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(itemShape)
-            .combinedClickable(onClick = onOpenClick, onLongClick = onLongPress)
+    GlassCard(
+        onClick = onOpenClick,
+        onLongClick = onLongPress,
+        modifier = Modifier.fillMaxWidth(),
+        shape = GlassShapes.md,
+        tier = GlassTier.Subtle,
+        borderBrush = GlassTokens.SubtleBorderBrush,
     ) {
         Row(
             modifier = Modifier
@@ -370,48 +347,59 @@ fun SearchResultArtistItem(
             if (!artist.effectiveImageUrl.isNullOrBlank()) {
                 SmartImage(
                     model = artist.effectiveImageUrl,
-                    contentDescription = "Artist: ${artist.name}",
+                    contentDescription = artist.name,
                     targetSize = SmartImageListTargetSize,
+                    shape = CircleShape,
                     modifier = Modifier
                         .size(56.dp)
-                        .clip(CircleShape)
+                        .border(0.75.dp, GlassTokens.SubtleBorderBrush, CircleShape)
                 )
             } else {
-                Icon(
-                    painter = painterResource(id = R.drawable.rounded_artist_24),
-                    contentDescription = "Artist",
+                Box(
                     modifier = Modifier
                         .size(56.dp)
-                        .background(MaterialTheme.colorScheme.tertiaryContainer, CircleShape)
-                        .padding(12.dp),
-                    tint = MaterialTheme.colorScheme.onTertiaryContainer
-                )
+                        .background(GlassTokens.FillAccent, CircleShape)
+                        .border(0.75.dp, GlassTokens.VioletBorderBrush, CircleShape),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        painter = painterResource(id = R.drawable.rounded_artist_24),
+                        contentDescription = stringResource(R.string.common_artist),
+                        modifier = Modifier.size(28.dp),
+                        tint = GlassTokens.VioletHighlight
+                    )
+                }
             }
             Spacer(Modifier.width(12.dp))
             Column(Modifier.weight(1f)) {
                 Text(
                     text = artist.name,
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.Bold,
+                    style = GlassTypography.cardTitle,
+                    color = GlassTokens.TextPrimary,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
+                Spacer(Modifier.height(2.dp))
                 Text(
-                    text = "Artiste",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                    text = stringResource(R.string.common_artist),
+                    style = GlassTypography.cardSubtitle,
+                    color = GlassTokens.TextSecondary
                 )
             }
-            FilledIconButton(
+            Spacer(Modifier.width(8.dp))
+            GlassCircleIconButton(
                 onClick = onPlayClick,
-                modifier = Modifier.size(40.dp),
-                shape = CircleShape,
-                colors = IconButtonDefaults.filledIconButtonColors(
-                    containerColor = MaterialTheme.colorScheme.tertiary.copy(alpha = 0.8f),
-                    contentColor = MaterialTheme.colorScheme.onTertiary
-                )
+                contentDescription = artist.name,
+                size = 40.dp,
+                tier = GlassTier.Accent,
+                borderBrush = GlassTokens.VioletBorderBrush,
             ) {
-                Icon(Icons.Rounded.PlayArrow, contentDescription = "Play Artist", modifier = Modifier.size(24.dp))
+                Icon(
+                    imageVector = Icons.Rounded.PlayArrow,
+                    contentDescription = null,
+                    tint = GlassTokens.TextPrimary,
+                    modifier = Modifier.size(22.dp)
+                )
             }
         }
     }
@@ -429,60 +417,30 @@ fun SearchResultPlaylistItem(
     onLongPress: () -> Unit = {},
     onSelectionToggle: () -> Unit = {}
 ) {
-    val itemShape = remember {
-        AbsoluteSmoothCornerShape(
-            cornerRadiusTL = 26.dp,
-            smoothnessAsPercentTR = 60,
-            cornerRadiusTR = 26.dp,
-            smoothnessAsPercentBR = 60,
-            cornerRadiusBR = 26.dp,
-            smoothnessAsPercentBL = 60,
-            cornerRadiusBL = 26.dp,
-            smoothnessAsPercentTL = 60
-        )
-    }
-
+    val motion = LocalGlassMotion.current
+    val itemShape = GlassShapes.md
     val selectionScale by animateFloatAsState(
         targetValue = if (isSelected) 0.98f else 1f,
-        animationSpec = tween(durationMillis = 200),
+        animationSpec = motion.spec(GlassMotionSprings.snappy()),
         label = "playlistSelectionScale"
     )
-    val selectionBorderWidth by animateDpAsState(
-        targetValue = if (isSelected) 2.dp else 0.dp,
-        animationSpec = tween(durationMillis = 200),
-        label = "playlistSelectionBorder"
-    )
 
-    Card(
-        shape = itemShape,
-        colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.surfaceContainerLow
-        ),
+    GlassCard(
+        onClick = {
+            if (isSelectionMode) {
+                onSelectionToggle()
+            } else {
+                onOpenClick()
+            }
+        },
+        onLongClick = onLongPress,
         modifier = Modifier
             .fillMaxWidth()
-            .scale(selectionScale)
-            .then(
-                if (isSelected) {
-                    Modifier.border(
-                        width = selectionBorderWidth,
-                        color = MaterialTheme.colorScheme.primary,
-                        shape = itemShape
-                    )
-                } else {
-                    Modifier
-                }
-            )
-            .clip(itemShape)
-            .combinedClickable(
-                onClick = {
-                    if (isSelectionMode) {
-                        onSelectionToggle()
-                    } else {
-                        onOpenClick()
-                    }
-                },
-                onLongClick = onLongPress
-            )
+            .scale(selectionScale),
+        shape = itemShape,
+        tier = if (isSelected) GlassTier.Accent else GlassTier.Subtle,
+        borderWidth = if (isSelected) 1.5.dp else 1.dp,
+        borderBrush = if (isSelected) GlassTokens.VioletBorderBrush else GlassTokens.SubtleBorderBrush,
     ) {
         Box(modifier = Modifier.fillMaxWidth()) {
             Row(
@@ -494,47 +452,61 @@ fun SearchResultPlaylistItem(
                 SmartImage(
                     model = playlist.coverImageUri,
                     contentDescription = null,
-                    shape = RoundedCornerShape(16.dp),
-                    contentScale = androidx.compose.ui.layout.ContentScale.Crop,
-                    modifier = Modifier.size(56.dp)
+                    shape = GlassShapes.sm,
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier
+                        .size(56.dp)
+                        .border(0.75.dp, GlassTokens.SubtleBorderBrush, GlassShapes.sm)
                 )
                 Spacer(Modifier.width(12.dp))
                 Column(Modifier.weight(1f)) {
                     Text(
                         text = playlist.name,
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.Bold,
+                        style = GlassTypography.cardTitle,
+                        color = GlassTokens.TextPrimary,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
+                    Spacer(Modifier.height(2.dp))
                     Text(
-                        text = playlist.description.ifBlank { "Playlist" },
+                        text = playlist.description.ifBlank { stringResource(R.string.search_history_kind_playlist) },
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                        style = GlassTypography.cardSubtitle,
+                        color = GlassTokens.TextSecondary
                     )
                 }
-                FilledIconButton(
+                Spacer(Modifier.width(8.dp))
+                GlassCircleIconButton(
                     onClick = onPlayClick,
-                    modifier = Modifier.size(40.dp),
-                    shape = CircleShape,
-                    colors = IconButtonDefaults.filledIconButtonColors(
-                        containerColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.8f),
-                        contentColor = MaterialTheme.colorScheme.onPrimary
-                    )
+                    contentDescription = playlist.name,
+                    size = 40.dp,
+                    tier = GlassTier.Accent,
+                    borderBrush = GlassTokens.VioletBorderBrush,
                 ) {
-                    Icon(Icons.Rounded.PlayArrow, contentDescription = "Play Playlist", modifier = Modifier.size(24.dp))
+                    Icon(
+                        imageVector = Icons.Rounded.PlayArrow,
+                        contentDescription = null,
+                        tint = GlassTokens.TextPrimary,
+                        modifier = Modifier.size(22.dp)
+                    )
                 }
             }
-            if (isSelectionMode && isSelected) {
+            AnimatedVisibility(
+                visible = isSelectionMode && isSelected,
+                modifier = Modifier
+                    .align(Alignment.TopEnd)
+                    .padding(8.dp),
+                enter = fadeIn(motion.spec(GlassMotionSpecs.VeryFastFloat)) +
+                    scaleIn(initialScale = 0.8f, animationSpec = motion.spec(GlassMotionSprings.snappy())),
+                exit = fadeOut(motion.spec(GlassMotionSpecs.FastExitFloat)) +
+                    scaleOut(targetScale = 0.8f, animationSpec = motion.spec(GlassMotionSpecs.FastExitFloat)),
+            ) {
                 Box(
                     modifier = Modifier
-                        .align(Alignment.TopEnd)
-                        .padding(8.dp)
                         .size(24.dp)
                         .background(
-                            color = MaterialTheme.colorScheme.primary,
+                            color = GlassTokens.VioletPrimary,
                             shape = CircleShape
                         ),
                     contentAlignment = Alignment.Center
@@ -542,7 +514,7 @@ fun SearchResultPlaylistItem(
                     Text(
                         text = selectionIndex?.toString() ?: "✓",
                         style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onPrimary,
+                        color = GlassTokens.TextOnAccent,
                         fontWeight = FontWeight.Bold
                     )
                 }
@@ -560,6 +532,13 @@ fun SearchFilterChip(
     modifier: Modifier = Modifier
 ) {
     val selected = filterType == currentFilter
+    val motion = LocalGlassMotion.current
+    val interaction = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
+    val chipTextColor by animateColorAsState(
+        targetValue = if (selected) GlassTokens.TextPrimary else GlassTokens.TextSecondary,
+        animationSpec = motion.spec(GlassMotionSpecs.FastColor),
+        label = "searchFilterText_${filterType.name}",
+    )
 
     val labelResId = when (filterType) {
         SearchFilterType.ALL -> R.string.common_all
@@ -569,36 +548,49 @@ fun SearchFilterChip(
         SearchFilterType.PLAYLISTS -> R.string.library_tab_playlists
     }
 
-    FilterChip(
-        selected = selected,
-        onClick = { onSelect(filterType) },
-        label = { Text(stringResource(labelResId)) },
-        modifier = modifier,
-        shape = CircleShape,
-        border = BorderStroke(
-            width = 0.dp,
-            color = Color.Transparent
-        ),
-        colors = FilterChipDefaults.filterChipColors(
-            containerColor =  MaterialTheme.colorScheme.secondaryContainer,
-            labelColor = MaterialTheme.colorScheme.onSecondaryContainer,
-            selectedContainerColor = MaterialTheme.colorScheme.primary,
-            selectedLabelColor = MaterialTheme.colorScheme.onPrimary,
-            selectedLeadingIconColor = MaterialTheme.colorScheme.onSecondaryContainer,
-        ),
-         leadingIcon = if (selected) {
-             {
-                 Icon(
-                     painter = painterResource(R.drawable.rounded_check_circle_24),
-                     contentDescription = "Selected",
-                     tint = MaterialTheme.colorScheme.onPrimary,
-                     modifier = Modifier.size(FilterChipDefaults.IconSize)
-                 )
-             }
-         } else {
-             null
-         }
-    )
+    GlassSurface(
+        modifier = modifier
+            .glassPressScale(interaction)
+            .clip(GlassShapes.pill)
+            .clickable(
+                interactionSource = interaction,
+                indication = null,
+            ) { onSelect(filterType) },
+        shape = GlassShapes.pill,
+        tier = if (selected) GlassTier.Accent else GlassTier.Subtle,
+        borderWidth = if (selected) 1.dp else 0.75.dp,
+        borderBrush = if (selected) GlassTokens.VioletBorderBrush else GlassTokens.SubtleBorderBrush,
+        includeSheen = selected,
+        animateFill = true,
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            AnimatedVisibility(
+                visible = selected,
+                enter = fadeIn(motion.spec(GlassMotionSpecs.VeryFastFloat)) +
+                    expandHorizontally(animationSpec = motion.spec(GlassMotionSprings.snappy())),
+                exit = fadeOut(motion.spec(GlassMotionSpecs.FastExitFloat)) +
+                    shrinkHorizontally(animationSpec = motion.spec(GlassMotionSprings.snappy())),
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.Check,
+                    contentDescription = stringResource(R.string.common_selected),
+                    tint = GlassTokens.VioletHighlight,
+                    modifier = Modifier.size(16.dp)
+                )
+            }
+            Text(
+                text = stringResource(labelResId),
+                style = GlassTypography.chipLabel,
+                color = chipTextColor,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+    }
 }
 
 /**
@@ -622,40 +614,48 @@ fun SearchResultHistoryList(
 ) {
     Column {
         Row(
-            modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp, horizontal = 8.dp),
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(top = 10.dp, bottom = 6.dp, start = 4.dp, end = 4.dp),
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Text(stringResource(R.string.search_recent_searches), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
-            TextButton(onClick = onClearAll) {
-                Text(stringResource(R.string.search_action_clear_all), maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(
+                text = stringResource(R.string.search_recent_searches),
+                style = GlassTypography.sectionTitle,
+                color = GlassTokens.TextPrimary
+            )
+            GlassTonalButton(
+                onClick = onClearAll,
+                modifier = Modifier.height(36.dp),
+                contentPadding = PaddingValues(horizontal = 14.dp, vertical = 0.dp),
+            ) {
+                Text(
+                    text = stringResource(R.string.search_action_clear_all),
+                    style = GlassTypography.chipLabel,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
             }
         }
+        val motion = LocalGlassMotion.current
         LazyColumn(
             modifier = Modifier.fillMaxSize(),
-            verticalArrangement = Arrangement.spacedBy(4.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
             contentPadding = PaddingValues(top = 4.dp, bottom = bottomPadding),
         ) {
             items(items, key = { "history_${historyKey(it)}" }, contentType = { "search_history" }) { item ->
                 val playing = item.kind == MusicKind.Track && item.id == playingTrackId
                 val selected = playing || historyKey(item) == selectedKey
-                val colors = MaterialTheme.colorScheme
                 // Opaque even when not highlighted: a swipe slides the row over the action behind it.
                 val container by animateColorAsState(
-                    when { playing -> colors.primary; selected -> colors.secondaryContainer; else -> colors.background },
-                    label = "historyContainer",
-                )
-                val content by animateColorAsState(
-                    when { playing -> colors.onPrimary; selected -> colors.onSecondaryContainer; else -> colors.onSurface },
-                    label = "historyContent",
-                )
-                val secondaryContent by animateColorAsState(
-                    when {
-                        playing -> colors.onPrimary.copy(alpha = 0.8f)
-                        selected -> colors.onSecondaryContainer.copy(alpha = 0.8f)
-                        else -> colors.onSurfaceVariant
+                    targetValue = when {
+                        playing -> Color(0xFF281A4B)
+                        selected -> Color(0xFF1F1638)
+                        else -> GlassTokens.CharcoalDeep
                     },
-                    label = "historySecondary",
+                    animationSpec = motion.spec(GlassMotionSpecs.FastColor),
+                    label = "historyContainer",
                 )
                 val action = swipeAction(item)
                 val actionLabel = action?.let {
@@ -663,33 +663,60 @@ fun SearchResultHistoryList(
                         stringResource(if (item.id in savedIds) R.string.saved_remove else R.string.saved_add)
                     } else it.label()
                 }
-                val shape = RoundedCornerShape(if (selected) 20.dp else 12.dp)
+                val shape = GlassShapes.md
+                val rowInteraction = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
                 fr.spotifeur.presentation.components.SwipeActionBox(
                     right = action,
                     left = null,
                     shape = shape,
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier.fillMaxWidth().glassPressScale(rowInteraction),
                     onAction = { onSwipe(item, it) },
                 ) {
                     Row(
-                        modifier = Modifier.fillMaxWidth().clip(shape).background(container)
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(shape)
+                            .background(container)
+                            .border(
+                                width = if (playing || selected) 1.25.dp else 0.75.dp,
+                                brush = if (playing || selected) GlassTokens.VioletBorderBrush else GlassTokens.SubtleBorderBrush,
+                                shape = shape
+                            )
                             .semantics {
                                 this.selected = selected
                                 if (action != null && actionLabel != null) {
                                     customActions = listOf(CustomAccessibilityAction(actionLabel) { onSwipe(item, action); true })
                                 }
                             }
-                            .clickable { onOpen(item) }.padding(horizontal = 8.dp, vertical = 6.dp),
+                            .clickable(
+                                interactionSource = rowInteraction,
+                                indication = null,
+                            ) { onOpen(item) }
+                            .padding(horizontal = 12.dp, vertical = 10.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         fr.spotifeur.presentation.components.SmartImage(
-                            model = item.imageUrl, contentDescription = null,
-                            shape = if (item.kind == MusicKind.Artist) CircleShape else RoundedCornerShape(8.dp),
-                            modifier = Modifier.size(52.dp),
+                            model = item.imageUrl,
+                            contentDescription = null,
+                            shape = if (item.kind == MusicKind.Artist) CircleShape else GlassShapes.xs,
+                            modifier = Modifier
+                                .size(50.dp)
+                                .border(
+                                    0.75.dp,
+                                    GlassTokens.SubtleBorderBrush,
+                                    if (item.kind == MusicKind.Artist) CircleShape else GlassShapes.xs
+                                ),
                         )
                         Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
-                            Text(item.title, style = MaterialTheme.typography.bodyLarge, color = content,
-                                fontWeight = if (playing) FontWeight.Bold else if (selected) FontWeight.SemiBold else null, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Text(
+                                text = item.title,
+                                style = GlassTypography.cardTitle,
+                                color = GlassTokens.TextPrimary,
+                                fontWeight = if (playing) FontWeight.Bold else if (selected) FontWeight.SemiBold else FontWeight.Medium,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            Spacer(Modifier.height(2.dp))
                             val kind = stringResource(when (item.kind) {
                                 MusicKind.Track -> R.string.search_history_kind_track
                                 MusicKind.Album -> R.string.search_history_kind_album
@@ -705,16 +732,27 @@ fun SearchResultHistoryList(
                                     else -> fr.spotifeur.data.musicSourceOf(item.id)
                                 }
                                 if (source != null && fr.spotifeur.presentation.components.LocalSourceBadges.current) {
-                                    fr.spotifeur.presentation.components.SourceBadge(source, Modifier.padding(end = 6.dp),
-                                        secondaryContent)
+                                    fr.spotifeur.presentation.components.SourceBadge(
+                                        source,
+                                        Modifier.padding(end = 6.dp),
+                                        GlassTokens.TextSecondary
+                                    )
                                 }
-                                Text(listOfNotNull(kind, detail).joinToString(" • "), style = MaterialTheme.typography.bodySmall,
-                                    color = secondaryContent, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                Text(
+                                    text = listOfNotNull(kind, detail).joinToString(" • "),
+                                    style = GlassTypography.cardSubtitle,
+                                    color = GlassTokens.TextSecondary,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
                             }
                         }
                         IconButton(onClick = { onDelete(item) }) {
-                            Icon(Icons.Rounded.Close, stringResource(R.string.search_cd_delete_search_history_item),
-                                tint = secondaryContent.copy(alpha = secondaryContent.alpha * 0.7f))
+                            Icon(
+                                imageVector = Icons.Rounded.Close,
+                                contentDescription = stringResource(R.string.search_cd_delete_search_history_item),
+                                tint = GlassTokens.TextMuted
+                            )
                         }
                     }
                 }

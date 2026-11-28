@@ -18,11 +18,15 @@ import fr.spotifeur.data.MusicKind
 import fr.spotifeur.data.SpotifyFailure
 import fr.spotifeur.data.isLocalTrack
 import fr.spotifeur.BuildConfig
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 
 data class Playback(
     val queue: List<Music> = emptyList(), val index: Int = 0, val playing: Boolean = false,
@@ -55,10 +59,21 @@ private object ShuffleMemory {
 @androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
 class SpotifyPlayer(context: Context, scope: CoroutineScope) : AutoCloseable {
     private val appContext = context.applicationContext
+    private val playbackStore = PlaybackStateStore.get(appContext)
     private val mutableState = MutableStateFlow(Playback())
     val state = mutableState.asStateFlow()
+    private val mutableRestoredQueueName = MutableStateFlow("")
+    val restoredQueueName = mutableRestoredQueueName.asStateFlow()
     private var controller: MediaController? = null
     private var pending: Pair<List<Music>, Int>? = null
+    private val controllerReady = CompletableDeferred<Unit>()
+    private val accountReady = CompletableDeferred<Unit>()
+    @Volatile private var restorationChecked = false
+    @Volatile private var restoredPendingPosition: Pair<String, Long>? = null
+    private var queueName: String = ""
+    private var lastSavedSignature: SaveSignature? = null
+    private var lastSavedAtMs: Long = 0L
+    private var lastSavedPositionMs: Long = 0L
     private val future = MediaController.Builder(context,
         SessionToken(context, ComponentName(context, SpotifeurPlaybackService::class.java))).buildAsync()
     private val listener = object : Player.Listener {
@@ -88,12 +103,73 @@ class SpotifyPlayer(context: Context, scope: CoroutineScope) : AutoCloseable {
                 controller = future.get().also { it.addListener(listener) }
                 pending?.let { (queue, index) -> pending = null; load(queue, index) } ?: controller?.let(::update)
             } catch (_: Exception) { mutableState.value = mutableState.value.copy(buffering = false, error = "The player could not start.") }
+            finally { controllerReady.complete(Unit) }
         }, ContextCompat.getMainExecutor(context))
+        scope.launch {
+            val loaded = withContext(Dispatchers.IO) {
+                playbackStore.loadSanitized { PlaybackStateStore.isTrackAvailable(appContext, it) }
+            }
+            withTimeoutOrNull(ACCOUNT_RESTORE_WAIT_MS) { accountReady.await() }
+            controllerReady.await()
+            val player = controller ?: return@launch
+            tryRestore(player, loaded)
+        }
         scope.launch { while (true) { delay(300); controller?.let(::update) } }
+    }
+    fun onAccountRestored() { accountReady.complete(Unit) }
+    fun setQueueName(name: String) {
+        if (queueName == name) return
+        queueName = name
+        controller?.let { persistIfNeeded(it, resolvedPositionMs(it), force = true) }
+    }
+    fun persistNow() {
+        val player = controller ?: return
+        if (!restorationChecked || player.mediaItemCount == 0) return
+        persistIfNeeded(player, resolvedPositionMs(player), force = true)
+    }
+    private fun tryRestore(player: Player, loaded: PersistedPlaybackState?) {
+        restorationChecked = true
+        if (loaded == null || loaded.queue.isEmpty() || pending != null) return
+        if (player.mediaItemCount > 0) {
+            if (queueName.isBlank() && loaded.queueName.isNotBlank() &&
+                loaded.currentTrack()?.id == player.currentMediaItem?.mediaId
+            ) {
+                queueName = loaded.queueName
+                mutableRestoredQueueName.value = loaded.queueName
+            }
+            return
+        }
+        val start = loaded.currentIndex.coerceIn(0, loaded.queue.lastIndex)
+        val (shown, earlier, later) = windowSlice(loaded.queue, start)
+        before = earlier.map { it.track }
+        after = later.map { it.track }
+        ShuffleMemory.enabled = loaded.shuffle
+        ShuffleMemory.save(appContext)
+        ShuffleMemory.original = loaded.originalQueue
+        queueName = loaded.queueName
+        mutableRestoredQueueName.value = loaded.queueName
+        val localIndex = start - windowStart(start)
+        val restoredTrack = loaded.queue[start].track
+        val safePos = loaded.positionMs.coerceAtLeast(0L)
+        restoredPendingPosition = restoredTrack.id to safePos
+        playbackStore.saveAsync(
+            loaded.copy(
+                beforeSize = before.size,
+                windowSize = shown.size,
+                positionMs = safePos,
+            )
+        )
+        player.playWhenReady = false
+        player.repeatMode = loaded.repeatMode
+        player.setMediaItems(shown.map { mediaItem(it.track, queued = it.queued) }, localIndex, safePos)
+        queueChanged = true
+        update(player)
     }
     fun play(queue: List<Music>, index: Int = 0) {
         val selected = queue.getOrNull(index) ?: return
         if (!selected.isPlayableTrack()) return
+        restorationChecked = true
+        restoredPendingPosition = null
         val playable = queue.filter(Music::isPlayableTrack)
         val first = queue.take(index).count(Music::isPlayableTrack)
         // Shuffle reorders the queue itself: the chosen track plays first and every other one follows.
@@ -107,13 +183,17 @@ class SpotifyPlayer(context: Context, scope: CoroutineScope) : AutoCloseable {
     }
     private fun windowStart(start: Int) = (start - WINDOW_BEHIND).coerceAtLeast(0)
     /** The part of [tracks] the player holds when [start] plays, and what stays out before and after it. */
-    private fun window(tracks: List<Music>, start: Int): Triple<List<Music>, List<Music>, List<Music>> {
+    private fun window(tracks: List<Music>, start: Int): Triple<List<Music>, List<Music>, List<Music>> =
+        windowSlice(tracks, start)
+    private fun <T> windowSlice(tracks: List<T>, start: Int): Triple<List<T>, List<T>, List<T>> {
         val from = windowStart(start)
         val to = (start + WINDOW_AHEAD + 1).coerceAtMost(tracks.size)
         return Triple(tracks.subList(from, to).toList(), tracks.subList(0, from).toList(), tracks.subList(to, tracks.size).toList())
     }
     private fun load(tracks: List<Music>, start: Int) {
         val player = controller ?: return
+        restorationChecked = true
+        restoredPendingPosition = null
         val (shown, earlier, later) = window(tracks, start)
         before = earlier; after = later
         queueChanged = true
@@ -122,6 +202,7 @@ class SpotifyPlayer(context: Context, scope: CoroutineScope) : AutoCloseable {
         val first = start - windowStart(start)
         val items = shown.map(::mediaItem).toMutableList().apply { addAll(first + 1, queued.map { mediaItem(it, queued = true) }) }
         player.setMediaItems(items, first, 0L); player.prepare(); player.play()
+        update(player)
     }
     /** The tracks the user queued, waiting right after the current one. */
     private fun userQueue(player: Player): List<Music> {
@@ -188,8 +269,14 @@ class SpotifyPlayer(context: Context, scope: CoroutineScope) : AutoCloseable {
     }
     fun seek(positionMs: Int) { controller?.let { player ->
         val failed = player.playerError != null
-        player.seekTo(positionMs.coerceAtLeast(0).toLong())
+        val target = positionMs.coerceAtLeast(0).toLong()
+        player.seekTo(target)
+        if (player.playbackState == Player.STATE_IDLE && !player.playWhenReady) {
+            player.currentMediaItem?.mediaId?.let { id -> restoredPendingPosition = id to target }
+        }
         if (failed) player.prepare()
+        update(player)
+        persistIfNeeded(player, target, force = true)
     } }
     fun shuffle() { controller?.let { player ->
         val queued = userQueue(player)
@@ -228,20 +315,25 @@ class SpotifyPlayer(context: Context, scope: CoroutineScope) : AutoCloseable {
         if (following.isNotEmpty()) player.addMediaItems(1, following)
         if (shownBefore.isNotEmpty()) player.addMediaItems(0, shownBefore.map(::mediaItem))
     }
-    fun repeat() { controller?.let { it.repeatMode = (it.repeatMode + 1) % 3 } }
+    fun repeat() { controller?.let { it.repeatMode = (it.repeatMode + 1) % 3; update(it) } }
     fun stop() {
-        pending = null; ShuffleMemory.original = null
+        restorationChecked = true
+        pending = null; restoredPendingPosition = null; ShuffleMemory.original = null
+        queueName = ""; mutableRestoredQueueName.value = ""
+        lastSavedSignature = null; lastSavedAtMs = 0L; lastSavedPositionMs = 0L
         queueChanged = true
         before = emptyList(); after = emptyList()
         controller?.stop(); controller?.clearMediaItems(); mutableState.value = Playback(shuffle = ShuffleMemory.enabled)
+        playbackStore.clear()
     }
-    fun pause() { controller?.pause() }
+    fun pause() { controller?.let { player -> player.pause(); persistIfNeeded(player, resolvedPositionMs(player), force = true) } }
     fun setVolume(volume: Float) { controller?.volume = volume }
     fun volume(): Float = controller?.volume ?: 1f
     fun seekToItem(index: Int) { controller?.let { player ->
         val failed = player.playerError != null
+        restoredPendingPosition = null
         player.seekToDefaultPosition(index)
-        if (failed) player.prepare()
+        if (failed || player.playbackState == Player.STATE_IDLE) player.prepare()
         player.play()
     } }
     fun insert(index: Int, tracks: List<Music>) {
@@ -269,6 +361,19 @@ class SpotifyPlayer(context: Context, scope: CoroutineScope) : AutoCloseable {
         queueChanged = true
         update(player)
     } }
+    private fun resolvedPositionMs(player: Player): Long {
+        val currentId = player.currentMediaItem?.mediaId
+        val pendingPos = restoredPendingPosition
+        if (pendingPos != null) {
+            if (player.playbackState != Player.STATE_IDLE || player.playWhenReady || currentId != pendingPos.first) {
+                restoredPendingPosition = null
+            } else if (player.currentPosition <= 0L) {
+                return pendingPos.second
+            }
+        }
+        return player.currentPosition.coerceAtLeast(0L)
+    }
+
     private fun update(player: Player) {
         refill(player)
         if (queueChanged || queue.size != player.mediaItemCount) {
@@ -278,6 +383,7 @@ class SpotifyPlayer(context: Context, scope: CoroutineScope) : AutoCloseable {
         val index = player.currentMediaItemIndex.coerceAtLeast(0)
         val duration = player.duration.takeUnless { it == C.TIME_UNSET || it < 0 }
             ?: queue.getOrNull(index)?.durationMs?.toLong() ?: 0
+        val positionMs = resolvedPositionMs(player)
         val error = player.playerError?.let { failure ->
             generateSequence<Throwable>(failure) { it.cause }.take(12)
                 .firstOrNull { it is SpotifyFailure || it is fr.spotifeur.data.youtube.YouTubeFailure }?.message
@@ -285,17 +391,84 @@ class SpotifyPlayer(context: Context, scope: CoroutineScope) : AutoCloseable {
                 else playbackErrorMessage(failure.errorCode)
         }
         mutableState.value = Playback(queue, index, player.isPlaying, player.playbackState == Player.STATE_BUFFERING,
-            player.currentPosition.coerceIn(0, Int.MAX_VALUE.toLong()).toInt(), duration.coerceAtMost(Int.MAX_VALUE.toLong()).toInt(),
+            positionMs.coerceIn(0L, Int.MAX_VALUE.toLong()).toInt(), duration.coerceAtMost(Int.MAX_VALUE.toLong()).toInt(),
             ShuffleMemory.enabled, player.repeatMode, error, player.hasNextMediaItem() || after.isNotEmpty(), player.playWhenReady, currentAudioFormat(player),
             userQueue(player).size)
+        persistIfNeeded(player, positionMs, force = false)
     }
+
+    private fun persistIfNeeded(player: Player, positionMs: Long, force: Boolean) {
+        if (!restorationChecked || player.mediaItemCount == 0) return
+        val signature = SaveSignature(
+            currentId = player.currentMediaItem?.mediaId,
+            index = player.currentMediaItemIndex,
+            windowSize = player.mediaItemCount,
+            beforeSize = before.size,
+            afterSize = after.size,
+            repeatMode = player.repeatMode,
+            shuffle = ShuffleMemory.enabled,
+            playWhenReady = player.playWhenReady,
+            queueName = queueName,
+            userQueuedCount = userQueue(player).size,
+        )
+        val now = android.os.SystemClock.elapsedRealtime()
+        val structuralChange = signature != lastSavedSignature
+        val periodicTick = player.isPlaying &&
+            now - lastSavedAtMs >= SAVE_INTERVAL_MS &&
+            kotlin.math.abs(positionMs - lastSavedPositionMs) >= POSITION_DELTA_MS
+        if (!force && !structuralChange && !periodicTick) return
+
+        val liveWindow = (0 until player.mediaItemCount).map { idx ->
+            val item = player.getMediaItemAt(idx)
+            PersistedQueueItem(track = music(item), queued = item.isQueued())
+        }
+        val fullQueue = ArrayList<PersistedQueueItem>(before.size + liveWindow.size + after.size).apply {
+            before.forEach { add(PersistedQueueItem(it, queued = false)) }
+            addAll(liveWindow)
+            after.forEach { add(PersistedQueueItem(it, queued = false)) }
+        }
+        if (fullQueue.isEmpty()) return
+        val fullIndex = (before.size + player.currentMediaItemIndex.coerceAtLeast(0)).coerceIn(0, fullQueue.lastIndex)
+        val snapshot = PersistedPlaybackState(
+            queue = fullQueue,
+            currentIndex = fullIndex,
+            positionMs = positionMs.coerceAtLeast(0L),
+            repeatMode = player.repeatMode,
+            shuffle = ShuffleMemory.enabled,
+            originalQueue = ShuffleMemory.original,
+            queueName = queueName,
+            beforeSize = before.size,
+            windowSize = liveWindow.size,
+        )
+        lastSavedSignature = signature
+        lastSavedAtMs = now
+        lastSavedPositionMs = positionMs
+        if (force) playbackStore.saveNow(snapshot) else playbackStore.saveAsync(snapshot)
+    }
+
+    private data class SaveSignature(
+        val currentId: String?,
+        val index: Int,
+        val windowSize: Int,
+        val beforeSize: Int,
+        val afterSize: Int,
+        val repeatMode: Int,
+        val shuffle: Boolean,
+        val playWhenReady: Boolean,
+        val queueName: String,
+        val userQueuedCount: Int,
+    )
+
     private companion object {
         const val WINDOW_BEHIND = 20
         const val WINDOW_AHEAD = 100
         const val REFILL_AT = 10
         const val CHUNK = 50
+        const val SAVE_INTERVAL_MS = 3_000L
+        const val POSITION_DELTA_MS = 1_000L
+        const val ACCOUNT_RESTORE_WAIT_MS = 1_500L
     }
-    override fun close() { controller?.removeListener(listener); MediaController.releaseFuture(future); controller = null }
+    override fun close() { persistNow(); controller?.removeListener(listener); MediaController.releaseFuture(future); controller = null }
 }
 @androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
 private fun currentAudioFormat(player: Player): String {
@@ -331,12 +504,12 @@ private fun Music.isPlayableTrack(): Boolean = kind == MusicKind.Track &&
 
 /** Set on the tracks the user queued ("Add to queue", "Play next"). */
 private const val QUEUED = "queued"
-private fun MediaItem.isQueued(): Boolean = mediaMetadata.extras?.getBoolean(QUEUED) == true
+internal fun MediaItem.isQueued(): Boolean = mediaMetadata.extras?.getBoolean(QUEUED) == true
 
 @androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
 private fun mediaItem(track: Music, queued: Boolean = false): MediaItem {
-    // YouTube Music tracks, and Spotify tracks without a Spotify account, are read from YouTube Music.
-    val youtube = YouTubeUris.of(track, fr.spotifeur.data.SpotifyAccount.signedIn)
+    // YouTube Music tracks, and Spotify tracks without a Spotify account or native runtime, are read from YouTube Music.
+    val youtube = YouTubeUris.of(track, fr.spotifeur.data.SpotifyAccount.signedIn, BuildConfig.NATIVE_RUNTIME)
     val spotify = youtube == null && !track.isLocalTrack
     return MediaItem.Builder().setMediaId(track.id)
         .setUri(youtube ?: track.mediaUri?.let(Uri::parse) ?: Uri.parse(track.id))

@@ -11,12 +11,18 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
+import fr.spotifeur.ui.glass.LocalGlassMotion
 
 @Composable
 fun ShimmerBox(modifier: Modifier = Modifier) {
     // Use MaterialTheme colors for proper dark/light mode support
     val baseColor = MaterialTheme.colorScheme.surfaceContainerHigh
     val highlightColor = MaterialTheme.colorScheme.surfaceContainerHighest
+    val motion = LocalGlassMotion.current
+    if (motion.reducedMotion) {
+        Box(modifier = modifier.background(baseColor))
+        return
+    }
     
     val shimmerColors = listOf(
         baseColor,

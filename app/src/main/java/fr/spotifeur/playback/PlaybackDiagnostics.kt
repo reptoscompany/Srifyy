@@ -66,21 +66,104 @@ internal class ExtractorProbe : androidx.media3.exoplayer.hls.HlsExtractorFactor
 }
 
 @UnstableApi
-internal class SignalProbe : BaseAudioProcessor() {
-    override fun onConfigure(inputAudioFormat: AudioFormat): AudioFormat =
-        if (inputAudioFormat.encoding == C.ENCODING_PCM_16BIT) inputAudioFormat else AudioFormat.NOT_SET
+internal class SignalProbe(
+    private val onSustainedSilence: ((silentMs: Long) -> Unit)? = null,
+) : BaseAudioProcessor() {
+    private var sampleRateHz = 0
+    private var channelCount = 0
+    private var encoding = C.ENCODING_INVALID
+    private var consecutiveSilentFrames = 0L
+    private var silenceReported = false
+
+    override fun onConfigure(inputAudioFormat: AudioFormat): AudioFormat {
+        val supported = inputAudioFormat.encoding == C.ENCODING_PCM_16BIT ||
+            inputAudioFormat.encoding == C.ENCODING_PCM_FLOAT
+        if (!supported || inputAudioFormat.sampleRate <= 0 || inputAudioFormat.channelCount <= 0) {
+            return AudioFormat.NOT_SET
+        }
+        sampleRateHz = inputAudioFormat.sampleRate
+        channelCount = inputAudioFormat.channelCount
+        encoding = inputAudioFormat.encoding
+        return inputAudioFormat
+    }
+
+    override fun onFlush() {
+        consecutiveSilentFrames = 0L
+        silenceReported = false
+    }
+
+    override fun onReset() {
+        consecutiveSilentFrames = 0L
+        silenceReported = false
+        sampleRateHz = 0
+        channelCount = 0
+        encoding = C.ENCODING_INVALID
+    }
 
     override fun queueInput(inputBuffer: ByteBuffer) {
         if (!inputBuffer.hasRemaining()) return
         val size = inputBuffer.remaining()
         val samples = inputBuffer.duplicate().order(ByteOrder.LITTLE_ENDIAN)
-        var signal = false
-        while (samples.remaining() >= 2) if (kotlin.math.abs(samples.short.toInt()) > 32) { signal = true; break }
+        val signal = hasNonSilentSignal(samples, encoding)
+        val digitalZero = isDigitalZeroPcm(inputBuffer.duplicate().order(ByteOrder.LITTLE_ENDIAN), encoding)
         PlaybackDiagnostics.decodedBytes.addAndGet(size.toLong())
         if (signal) {
             PlaybackDiagnostics.nonSilentBuffers.incrementAndGet()
-            PlaybackDiagnostics.lastSignalAt.set(SystemClock.elapsedRealtime())
+            PlaybackDiagnostics.lastSignalAt.set(runCatching { SystemClock.elapsedRealtime() }.getOrDefault(0L))
+            consecutiveSilentFrames = 0L
+            silenceReported = false
+        } else if (digitalZero && sampleRateHz > 0 && channelCount > 0) {
+            val bytesPerSample = if (encoding == C.ENCODING_PCM_FLOAT) 4 else 2
+            val frames = size.toLong() / (bytesPerSample.toLong() * channelCount)
+            consecutiveSilentFrames += frames
+            val silentMs = (consecutiveSilentFrames * 1_000L) / sampleRateHz
+            if (silentMs >= SUSTAINED_SILENCE_MS && !silenceReported) {
+                silenceReported = true
+                onSustainedSilence?.invoke(silentMs)
+            }
         }
         replaceOutputBuffer(size).put(inputBuffer).flip()
+    }
+
+    internal companion object {
+        const val SUSTAINED_SILENCE_MS = 8_000L
+
+        internal fun hasNonSilentSignal(samples: ByteBuffer, encoding: Int): Boolean = when (encoding) {
+            C.ENCODING_PCM_16BIT -> {
+                var found = false
+                while (samples.remaining() >= 2) {
+                    if (kotlin.math.abs(samples.short.toInt()) > 32) { found = true; break }
+                }
+                found
+            }
+            C.ENCODING_PCM_FLOAT -> {
+                var found = false
+                while (samples.remaining() >= 4) {
+                    val value = samples.float
+                    if (value.isFinite() && kotlin.math.abs(value) > (32f / 32768f)) { found = true; break }
+                }
+                found
+            }
+            else -> false
+        }
+
+        internal fun isDigitalZeroPcm(samples: ByteBuffer, encoding: Int): Boolean = when (encoding) {
+            C.ENCODING_PCM_16BIT -> {
+                var zero = true
+                while (samples.remaining() >= 2) {
+                    if (kotlin.math.abs(samples.short.toInt()) > 2) { zero = false; break }
+                }
+                zero
+            }
+            C.ENCODING_PCM_FLOAT -> {
+                var zero = true
+                while (samples.remaining() >= 4) {
+                    val value = samples.float
+                    if (!value.isFinite() || kotlin.math.abs(value) > (2f / 32768f)) { zero = false; break }
+                }
+                zero
+            }
+            else -> false
+        }
     }
 }

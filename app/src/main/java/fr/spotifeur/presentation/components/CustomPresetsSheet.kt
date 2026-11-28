@@ -1,12 +1,12 @@
 package fr.spotifeur.presentation.components
 
-import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -21,23 +21,26 @@ import androidx.compose.material.icons.filled.StarBorder
 import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.res.stringResource
 import fr.spotifeur.R
 import fr.spotifeur.data.equalizer.EqualizerPreset
+import fr.spotifeur.ui.glass.GlassBottomSheet
+import fr.spotifeur.ui.glass.GlassCard
+import fr.spotifeur.ui.glass.GlassEmptyState
+import fr.spotifeur.ui.glass.GlassShapes
+import fr.spotifeur.ui.glass.GlassSurface
+import fr.spotifeur.ui.glass.GlassTier
+import fr.spotifeur.ui.glass.GlassTokens
 import fr.spotifeur.ui.theme.GoogleSansRounded
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -53,39 +56,25 @@ fun CustomPresetsSheet(
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
 
-    ModalBottomSheet(
+    GlassBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
-        containerColor = MaterialTheme.colorScheme.surface
+        title = stringResource(R.string.equalizer_presets_saved_title),
     ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(bottom = 24.dp)
+                .padding(horizontal = 16.dp)
+                .padding(bottom = 24.dp),
         ) {
-            Text(
-                text = stringResource(R.string.equalizer_presets_saved_title),
-                style = MaterialTheme.typography.titleLarge,
-                fontFamily = GoogleSansRounded,
-                fontWeight = FontWeight.Bold,
-                modifier = Modifier.padding(horizontal = 24.dp, vertical = 16.dp)
-            )
-
             if (presets.isEmpty()) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(32.dp),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Text(
-                        text = stringResource(R.string.equalizer_presets_empty),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
+                GlassEmptyState(
+                    title = stringResource(R.string.equalizer_presets_saved_title),
+                    subtitle = stringResource(R.string.equalizer_presets_empty),
+                    modifier = Modifier.fillMaxWidth().padding(vertical = 12.dp),
+                )
             } else {
-                LazyColumn {
+                LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     items(presets, key = { it.name }) { preset ->
                         CustomPresetItem(
                             preset = preset,
@@ -98,14 +87,10 @@ fun CustomPresetsSheet(
                             onRenameClick = { onRename(preset) },
                             onDeleteClick = { onDelete(preset) }
                         )
-                        HorizontalDivider(
-                            modifier = Modifier.padding(start = 72.dp),
-                            color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
-                        )
                     }
                 }
             }
-        Spacer(modifier = Modifier.height(32.dp))
+            Spacer(modifier = Modifier.height(12.dp))
         }
     }
 }
@@ -119,63 +104,71 @@ private fun CustomPresetItem(
     onRenameClick: () -> Unit,
     onDeleteClick: () -> Unit
 ) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clickable(onClick = onClick)
-            .padding(horizontal = 24.dp, vertical = 12.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.SpaceBetween
+    GlassCard(
+        onClick = onClick,
+        shape = GlassShapes.md,
+        tier = GlassTier.Subtle,
+        borderBrush = if (isPinned) GlassTokens.VioletBorderBrush else GlassTokens.SubtleBorderBrush,
+        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp),
+        modifier = Modifier.fillMaxWidth(),
     ) {
         Row(
-            verticalAlignment = Alignment.CenterVertically
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween,
         ) {
-            Box(
-                modifier = Modifier
-                    .size(40.dp)
-                    .clip(CircleShape)
-                    .background(MaterialTheme.colorScheme.secondaryContainer),
-                contentAlignment = Alignment.Center
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier.weight(1f),
             ) {
-                Text(
-                    text = preset.displayName.firstOrNull()?.toString()?.uppercase() ?: "C",
-                    style = MaterialTheme.typography.titleMedium,
-                    color = MaterialTheme.colorScheme.onSecondaryContainer,
-                    fontFamily = GoogleSansRounded
-                )
-            }
-            Spacer(modifier = Modifier.width(16.dp))
-            Column {
+                GlassSurface(
+                    shape = CircleShape,
+                    tier = GlassTier.Accent,
+                    borderBrush = GlassTokens.VioletBorderBrush,
+                    modifier = Modifier.size(40.dp),
+                ) {
+                    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                        Text(
+                            text = preset.displayName.firstOrNull()?.toString()?.uppercase() ?: "C",
+                            style = MaterialTheme.typography.titleMedium,
+                            color = GlassTokens.VioletHighlight,
+                            fontFamily = GoogleSansRounded,
+                            fontWeight = FontWeight.Bold,
+                        )
+                    }
+                }
+                Spacer(modifier = Modifier.width(14.dp))
                 Text(
                     text = preset.displayName,
                     style = MaterialTheme.typography.bodyLarge,
+                    color = GlassTokens.TextPrimary,
                     fontFamily = GoogleSansRounded,
-                    fontWeight = FontWeight.Medium
+                    fontWeight = FontWeight.SemiBold,
                 )
             }
-        }
-        
-        Row {
-             IconButton(onClick = onPinClick) {
-                Icon(
-                    imageVector = if (isPinned) Icons.Default.Star else Icons.Default.StarBorder,
-                    contentDescription = if (isPinned) stringResource(R.string.equalizer_presets_cd_unpin) else stringResource(R.string.equalizer_presets_cd_pin),
-                    tint = if (isPinned) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            }
-            IconButton(onClick = onRenameClick) {
-                Icon(
-                    imageVector = Icons.Outlined.Edit,
-                    contentDescription = stringResource(R.string.equalizer_presets_cd_rename),
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            }
-            IconButton(onClick = onDeleteClick) {
-                Icon(
-                    imageVector = Icons.Outlined.Delete,
-                    contentDescription = stringResource(R.string.equalizer_presets_cd_delete),
-                    tint = MaterialTheme.colorScheme.error
-                )
+
+            Row {
+                IconButton(onClick = onPinClick) {
+                    Icon(
+                        imageVector = if (isPinned) Icons.Default.Star else Icons.Default.StarBorder,
+                        contentDescription = if (isPinned) stringResource(R.string.equalizer_presets_cd_unpin) else stringResource(R.string.equalizer_presets_cd_pin),
+                        tint = if (isPinned) GlassTokens.VioletHighlight else GlassTokens.TextSecondary
+                    )
+                }
+                IconButton(onClick = onRenameClick) {
+                    Icon(
+                        imageVector = Icons.Outlined.Edit,
+                        contentDescription = stringResource(R.string.equalizer_presets_cd_rename),
+                        tint = GlassTokens.TextSecondary
+                    )
+                }
+                IconButton(onClick = onDeleteClick) {
+                    Icon(
+                        imageVector = Icons.Outlined.Delete,
+                        contentDescription = stringResource(R.string.equalizer_presets_cd_delete),
+                        tint = GlassTokens.TextError
+                    )
+                }
             }
         }
     }

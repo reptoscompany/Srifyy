@@ -97,6 +97,18 @@ import fr.spotifeur.presentation.navigation.openMusic
 import fr.spotifeur.ui.theme.LocalSpotifeurDarkTheme
 import fr.spotifeur.ui.theme.LocalShowScrollbar
 import fr.spotifeur.ui.theme.GoogleSansRounded
+import fr.spotifeur.ui.glass.GlassButton
+import fr.spotifeur.ui.glass.GlassCircleIconButton
+import fr.spotifeur.ui.glass.GlassEmptyState
+import fr.spotifeur.ui.glass.GlassMotionDurations
+import fr.spotifeur.ui.glass.GlassMotionSprings
+import fr.spotifeur.ui.glass.GlassShapes
+import fr.spotifeur.ui.glass.GlassSurface
+import fr.spotifeur.ui.glass.GlassTier
+import fr.spotifeur.ui.glass.GlassTokens
+import fr.spotifeur.ui.glass.GlassTonalButton
+import fr.spotifeur.ui.glass.GlassTypography
+import fr.spotifeur.ui.glass.LocalGlassMotion
 import fr.spotifeur.R
 import fr.spotifeur.data.model.Song
 import fr.spotifeur.data.model.Album
@@ -147,13 +159,12 @@ fun ArtistDetailScreen(
     val configuration = LocalConfiguration.current
     val density = LocalDensity.current
     val coroutineScope = rememberCoroutineScope()
-    val isDarkTheme = LocalSpotifeurDarkTheme.current
     val baseColorScheme = MaterialTheme.colorScheme
     val artistColorSchemePair by remember(current.imageUrl) {
         ui.getAlbumColorSchemeFlow(current.imageUrl.orEmpty())
     }.collectAsStateWithLifecycle()
-    val artistColorScheme = remember(artistColorSchemePair, isDarkTheme) {
-        artistColorSchemePair?.let { pair -> if (isDarkTheme) pair.dark else pair.light } ?: baseColorScheme
+    val artistColorScheme = remember(artistColorSchemePair, baseColorScheme) {
+        artistColorSchemePair?.dark ?: baseColorScheme
     }
     LaunchedEffect(Unit) {
         ui.collapsePlayerSheet()
@@ -217,7 +228,8 @@ fun ArtistDetailScreen(
         }
     }
 
-    LaunchedEffect(lazyListState.isScrollInProgress) {
+    val motion = LocalGlassMotion.current
+    LaunchedEffect(lazyListState.isScrollInProgress, motion.reducedMotion) {
         if (!lazyListState.isScrollInProgress) {
             val shouldExpand = topBarHeight.value > (minTopBarHeightPx + maxTopBarHeightPx) / 2
             val canExpand = lazyListState.firstVisibleItemIndex == 0 && lazyListState.firstVisibleItemScrollOffset == 0
@@ -230,7 +242,7 @@ fun ArtistDetailScreen(
 
             if (topBarHeight.value != targetValue) {
                 coroutineScope.launch {
-                    topBarHeight.animateTo(targetValue, spring(stiffness = Spring.StiffnessMedium))
+                    topBarHeight.animateTo(targetValue, motion.spec(GlassMotionSprings.standard()))
                 }
             }
         }
@@ -245,9 +257,23 @@ fun ArtistDetailScreen(
     ) {
     Surface(
         modifier = Modifier.fillMaxSize(),
-        color = MaterialTheme.colorScheme.surface
+        color = GlassTokens.CanvasObsidian
     ) {
-        Box(modifier = Modifier.nestedScroll(nestedScrollConnection)) {
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(GlassTokens.CanvasObsidian)
+                .background(
+                    Brush.verticalGradient(
+                        colors = listOf(
+                            MaterialTheme.colorScheme.primary.copy(alpha = 0.20f),
+                            GlassTokens.CanvasObsidian.copy(alpha = 0.94f),
+                            GlassTokens.CanvasBlack
+                        )
+                    )
+                )
+                .nestedScroll(nestedScrollConnection)
+        ) {
             val artist = current.toArtist()
             val songs = remember(detail?.content?.tracks, saved) {
                 detail?.content?.tracks.orEmpty().map { it.toSong(it.id in saved) }
@@ -291,37 +317,89 @@ fun ArtistDetailScreen(
                 ),
             ) {
                 item(key = "artist_actions") {
-                    DetailActionsRow(
-                        item = current,
-                        canSave = current.source == fr.spotifeur.data.MusicSource.Spotify,
-                        showRadio = current.source == fr.spotifeur.data.MusicSource.Spotify,
-                        isSaved = current.id in saved,
-                        isPinned = pins.any { it.id == current.id },
-                        onSave = { model.toggleFavorite(current) },
-                        onPin = { ui.togglePin(current) },
-                        onRadio = { ui.startRadio(current) { navController.openMusic(ui, it) } },
-                        ui = ui,
-                    )
+                    Column(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            GlassButton(
+                                onClick = { songs.firstOrNull()?.let { first -> ui.playSongs(songs, first, artist.name) } },
+                                enabled = songs.isNotEmpty(),
+                                modifier = Modifier.weight(1f)
+                            ) {
+                                Icon(Icons.Rounded.PlayArrow, contentDescription = null, modifier = Modifier.size(18.dp))
+                                Text(
+                                    text = stringResource(R.string.song_info_action_play),
+                                    fontWeight = FontWeight.SemiBold,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                            GlassTonalButton(
+                                onClick = { ui.playSongsShuffled(songs, artist.name) },
+                                enabled = songs.isNotEmpty(),
+                                modifier = Modifier.weight(1f)
+                            ) {
+                                Icon(Icons.Rounded.Shuffle, contentDescription = null, modifier = Modifier.size(18.dp))
+                                Text(
+                                    text = stringResource(R.string.common_shuffle),
+                                    fontWeight = FontWeight.SemiBold,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                        }
+                        DetailActionsRow(
+                            item = current,
+                            canSave = current.source == fr.spotifeur.data.MusicSource.Spotify,
+                            showRadio = current.source == fr.spotifeur.data.MusicSource.Spotify,
+                            isSaved = current.id in saved,
+                            isPinned = pins.any { it.id == current.id },
+                            onSave = { model.toggleFavorite(current) },
+                            onPin = { ui.togglePin(current) },
+                            onRadio = { ui.startRadio(current) { navController.openMusic(ui, it) } },
+                            ui = ui,
+                        )
+                    }
                 }
                 profile?.monthlyListeners?.let { listeners ->
                     item(key = "artist_listeners") {
-                        Text(
-                            stringResource(R.string.artist_monthly_listeners, numbers(listeners)),
-                            Modifier.padding(start = 4.dp, bottom = 8.dp),
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
+                        GlassSurface(
+                            shape = GlassShapes.pill,
+                            tier = GlassTier.Subtle,
+                            borderBrush = GlassTokens.SubtleBorderBrush,
+                            modifier = Modifier.padding(top = 6.dp, bottom = 4.dp)
+                        ) {
+                            Text(
+                                text = stringResource(R.string.artist_monthly_listeners, numbers(listeners)),
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                                style = MaterialTheme.typography.labelLarge,
+                                color = GlassTokens.TextSecondary,
+                            )
+                        }
                     }
                 }
                 if (songs.isNotEmpty()) item(key = "artist_popular_header") { ArtistSectionTitle(stringResource(R.string.artist_popular)) }
                 if (songs.isEmpty() && detail?.loading != false) item(key = "artist_loading") {
                     Box(Modifier.fillMaxWidth().padding(32.dp), contentAlignment = Alignment.Center) {
-                        ContainedLoadingIndicator()
+                        CircularProgressIndicator(
+                            color = GlassTokens.VioletHighlight,
+                            trackColor = Color.White.copy(alpha = 0.14f)
+                        )
                     }
                 }
                 detail?.error?.let { message ->
                     if (detail.content == null) item(key = "artist_error") {
-                        Text(message, Modifier.padding(16.dp), color = MaterialTheme.colorScheme.error)
+                        GlassEmptyState(
+                            title = artist.name,
+                            subtitle = message,
+                            isError = true,
+                            modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp)
+                        )
                     }
                 }
                 itemsIndexed(songs, key = { index, song -> "artist_song_${index}_${song.id}" }, contentType = { _, _ -> "artist_song" }) { index, song ->
@@ -342,15 +420,21 @@ fun ArtistDetailScreen(
                     val shown = if (open) list else list.take(SECTION_PREVIEW)
                     item(key = "artist_section_$title") { ArtistSectionTitle(stringResource(title)) }
                     items(shown, key = { "artist_section_${title}_" + it.id }, contentType = { "artist_album" }) { album ->
-                        Box(Modifier.padding(bottom = 8.dp)) { AlbumListItem(
-                            album = album.toAlbum(),
-                            albumColorSchemePairFlow = ui.getAlbumColorSchemeFlow(album.imageUrl.orEmpty()),
-                            onClick = { navController.openMusic(ui, album) },
-                            onLongPress = { optionsFor = album },
-                        ) }
+                        Box(Modifier.padding(bottom = 8.dp)) {
+                            AlbumListItem(
+                                album = album.toAlbum(),
+                                albumColorSchemePairFlow = ui.getAlbumColorSchemeFlow(album.imageUrl.orEmpty()),
+                                onClick = { navController.openMusic(ui, album) },
+                                onLongPress = { optionsFor = album },
+                                useGlass = true,
+                            )
+                        }
                     }
                     if (list.size > SECTION_PREVIEW) item(key = "artist_section_more_$title") {
-                        androidx.compose.material3.TextButton(onClick = { expanded[title] = !open }) {
+                        GlassTonalButton(
+                            onClick = { expanded[title] = !open },
+                            modifier = Modifier.padding(top = 2.dp, bottom = 6.dp)
+                        ) {
                             Text(if (open) stringResource(R.string.artist_show_less) else stringResource(R.string.artist_show_all, list.size))
                         }
                     }
@@ -359,16 +443,22 @@ fun ArtistDetailScreen(
                     item(key = "artist_related_header") { ArtistSectionTitle(stringResource(R.string.similar_artists)) }
                     val similarOpen = expanded[R.string.similar_artists] == true
                     items(if (similarOpen) artists else artists.take(SECTION_PREVIEW), key = { "artist_related_" + it.id }, contentType = { "artist_related" }) { other ->
-                        Box(Modifier.padding(bottom = 8.dp)) { ArtistListItem(
-                            artist = other.toArtist(),
-                            onClick = { navController.openMusic(ui, other) },
-                            onLongPress = { optionsFor = other },
-                        ) }
+                        Box(Modifier.padding(bottom = 8.dp)) {
+                            ArtistListItem(
+                                artist = other.toArtist(),
+                                onClick = { navController.openMusic(ui, other) },
+                                onLongPress = { optionsFor = other },
+                                useGlass = true,
+                            )
+                        }
                     }
                 }
                 if (artists.size > SECTION_PREVIEW) item(key = "artist_related_more") {
                     val similarOpen = expanded[R.string.similar_artists] == true
-                    androidx.compose.material3.TextButton(onClick = { expanded[R.string.similar_artists] = !similarOpen }) {
+                    GlassTonalButton(
+                        onClick = { expanded[R.string.similar_artists] = !similarOpen },
+                        modifier = Modifier.padding(top = 2.dp, bottom = 6.dp)
+                    ) {
                         Text(if (similarOpen) stringResource(R.string.artist_show_less) else stringResource(R.string.artist_show_all, artists.size))
                     }
                 }
@@ -382,7 +472,10 @@ fun ArtistDetailScreen(
                     listState = lazyListState,
                     modifier = Modifier
                         .align(Alignment.CenterEnd)
-                        .padding(top = minTopBarHeight + 12.dp, bottom = MiniPlayerHeight + 16.dp)
+                        .padding(top = minTopBarHeight + 12.dp, bottom = MiniPlayerHeight + 16.dp),
+                    thickness = 5.dp,
+                    thumbColor = GlassTokens.VioletHighlight.copy(alpha = 0.72f),
+                    trackColor = Color.White.copy(alpha = 0.12f)
                 )
             }
             CustomCollapsingTopBar(
@@ -408,10 +501,10 @@ private const val SECTION_PREVIEW = 6
 @Composable
 private fun ArtistSectionTitle(text: String) {
     Text(
-        text,
-        Modifier.padding(top = 16.dp, bottom = 8.dp, start = 4.dp),
-        style = MaterialTheme.typography.titleLarge,
-        fontWeight = FontWeight.SemiBold,
+        text = text,
+        modifier = Modifier.padding(top = 18.dp, bottom = 8.dp, start = 4.dp),
+        style = GlassTypography.sectionTitle,
+        color = GlassTokens.TextPrimary,
     )
 }
 
@@ -421,20 +514,36 @@ private fun ArtistAbout(biography: String?, listeners: String?, rank: Int?, imag
     var open by remember { mutableStateOf(false) }
     Column(Modifier.fillMaxWidth().padding(top = 8.dp)) {
         ArtistSectionTitle(stringResource(R.string.artist_about))
-        Surface(shape = RoundedCornerShape(24.dp), color = MaterialTheme.colorScheme.surfaceContainerHigh,
-            modifier = Modifier.fillMaxWidth().clickable(enabled = biography != null) { open = !open }) {
+        GlassSurface(
+            shape = GlassShapes.lg,
+            tier = GlassTier.Standard,
+            borderBrush = GlassTokens.SpecularBorderBrush,
+            modifier = Modifier.fillMaxWidth().clickable(enabled = biography != null) { open = !open }
+        ) {
             Column {
                 if (image != null) fr.spotifeur.presentation.components.SmartImage(
                     model = image, contentDescription = null,
-                    modifier = Modifier.fillMaxWidth().height(180.dp), contentScale = androidx.compose.ui.layout.ContentScale.Crop,
+                    modifier = Modifier.fillMaxWidth().height(180.dp), contentScale = ContentScale.Crop,
                 )
                 Column(Modifier.padding(16.dp)) {
-                    if (rank != null) Text(stringResource(R.string.artist_world_rank, rank), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-                    if (listeners != null) Text(stringResource(R.string.artist_monthly_listeners, listeners), style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    if (rank != null) Text(
+                        text = stringResource(R.string.artist_world_rank, rank),
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.SemiBold,
+                        color = GlassTokens.VioletHighlight
+                    )
+                    if (listeners != null) Text(
+                        text = stringResource(R.string.artist_monthly_listeners, listeners),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = GlassTokens.TextSecondary
+                    )
                     if (biography != null) Text(
-                        biography, Modifier.padding(top = 8.dp), style = MaterialTheme.typography.bodyMedium,
-                        maxLines = if (open) Int.MAX_VALUE else 4, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                        text = biography,
+                        modifier = Modifier.padding(top = 8.dp),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = GlassTokens.TextPrimary,
+                        maxLines = if (open) Int.MAX_VALUE else 4,
+                        overflow = TextOverflow.Ellipsis,
                     )
                 }
             }
@@ -461,56 +570,36 @@ private fun ArtistAlbumSectionSongItem(
         songIndex == 0 -> RoundedCornerShape(
             topStart = 16.dp,
             topEnd = 16.dp,
-            bottomStart = 4.dp,
-            bottomEnd = 4.dp
+            bottomStart = 8.dp,
+            bottomEnd = 8.dp
         )
         isLastSong -> RoundedCornerShape(
-            topStart = 4.dp,
-            topEnd = 4.dp,
+            topStart = 8.dp,
+            topEnd = 8.dp,
             bottomStart = 16.dp,
             bottomEnd = 16.dp
         )
-        else -> RoundedCornerShape(4.dp)
-    }
-
-    val containerShape = if (isLastSong) {
-        AbsoluteSmoothCornerShape(
-            cornerRadiusTR = 0.dp, smoothnessAsPercentTR = 0,
-            cornerRadiusTL = 0.dp, smoothnessAsPercentTL = 0,
-            cornerRadiusBR = 24.dp, smoothnessAsPercentBR = 60,
-            cornerRadiusBL = 24.dp, smoothnessAsPercentBL = 60
-        )
-    } else {
-        RectangleShape
+        else -> RoundedCornerShape(8.dp)
     }
 
     Box(
         modifier = modifier
             .fillMaxWidth()
-            .background(MaterialTheme.colorScheme.surfaceContainerLow.copy(alpha = 0.5f), containerShape)
-            .padding(horizontal = 8.dp)
+            .padding(bottom = if (isLastSong) 8.dp else 4.dp)
     ) {
-        Column {
-            if (songIndex > 0) {
-                Spacer(modifier = Modifier.height(2.dp))
-            }
-
-            EnhancedSongListItem(
-                modifier = Modifier.fillMaxWidth(),
-                song = song,
-                isCurrentSong = isCurrentSong,
-                isPlaying = isPlaying,
-                showAlbumArt = true,
-                customShape = songItemShape,
-                supportingText = supportingText,
-                onMoreOptionsClick = { onMoreOptionsClick() },
-                onClick = onSongClick
-            )
-
-            if (isLastSong) {
-                Spacer(modifier = Modifier.height(8.dp))
-            }
-        }
+        EnhancedSongListItem(
+            modifier = Modifier.fillMaxWidth(),
+            song = song,
+            isCurrentSong = isCurrentSong,
+            isPlaying = isPlaying,
+            showAlbumArt = true,
+            showDuration = true,
+            useGlass = true,
+            customShape = songItemShape,
+            supportingText = supportingText,
+            onMoreOptionsClick = { onMoreOptionsClick() },
+            onClick = onSongClick
+        )
     }
 }
 
@@ -526,20 +615,22 @@ private fun CustomCollapsingTopBar(
     onBackPressed: () -> Unit,
     onPlayClick: () -> Unit,
 ) {
-    val surfaceColor = MaterialTheme.colorScheme.surface
-    val statusBarColor = if (LocalSpotifeurDarkTheme.current) Color.Black.copy(alpha = 0.6f) else Color.White.copy(alpha = 0.4f)
+    val motion = LocalGlassMotion.current
+    val surfaceColor = GlassTokens.CanvasObsidian
+    val statusBarColor = Color.Black.copy(alpha = 0.56f)
 
     // --- Animation Values ---
     val fabScale = 1f - collapseFraction
     val backgroundAlpha = collapseFraction
     val headerContentAlpha = 1f - (collapseFraction * 2).coerceAtMost(1f)
     val showExpandedArtwork = headerContentAlpha > 0.01f
+    val headerArtworkScale = if (motion.reducedMotion) 1f else lerp(1.06f, 1f, collapseFraction)
     val headerOverlayBrush = remember(surfaceColor, headerContentAlpha) {
         Brush.verticalGradient(
             colors = listOf(
                 Color.Transparent,
-                surfaceColor.copy(alpha = 0.30f * headerContentAlpha),
-                surfaceColor.copy(alpha = 0.90f * headerContentAlpha),
+                surfaceColor.copy(alpha = 0.34f * headerContentAlpha),
+                surfaceColor.copy(alpha = 0.88f * headerContentAlpha),
                 surfaceColor.copy(alpha = headerContentAlpha)
             )
         )
@@ -551,13 +642,6 @@ private fun CustomCollapsingTopBar(
                 Color.Transparent
             )
         )
-    }
-    val solidAlpha = (collapseFraction * 2f).coerceIn(0f, 1f)
-    val expandedStatusBarFallback = remember(statusBarColor, surfaceColor) {
-        statusBarColor.compositeOver(surfaceColor)
-    }
-    val fallbackStatusBarColor = remember(expandedStatusBarFallback, surfaceColor, solidAlpha) {
-        lerpColor(expandedStatusBarFallback, surfaceColor, solidAlpha)
     }
 
     // Title animation
@@ -576,7 +660,12 @@ private fun CustomCollapsingTopBar(
             .height(headerHeight)
             .clipToBounds()
     ) {
-        SpotifeurStatusBarStyle(color = fallbackStatusBarColor)
+        SpotifeurStatusBarStyle(
+            color = Color.Transparent,
+            useDarkIcons = false,
+            navigationColor = Color.Transparent,
+            useDarkNavigationIcons = false
+        )
 
         Box(
             modifier = Modifier
@@ -592,18 +681,27 @@ private fun CustomCollapsingTopBar(
                             .data(displayUrl)
                             .size(headerImageRequestSize)
                             .allowHardware(true)
-                            .crossfade(false)
+                            .crossfade(motion.duration(GlassMotionDurations.Fast))
                             .build(),
                         contentDescription = artist.name,
                         contentScale = ContentScale.Crop,
                         alpha = headerContentAlpha,
-                        modifier = Modifier.fillMaxSize()
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .graphicsLayer {
+                                scaleX = headerArtworkScale
+                                scaleY = headerArtworkScale
+                            }
                     )
                 } else {
                     MusicIconPattern(
                         modifier = Modifier
                             .fillMaxSize()
-                            .graphicsLayer { alpha = headerContentAlpha }
+                            .graphicsLayer {
+                                alpha = headerContentAlpha
+                                scaleX = headerArtworkScale
+                                scaleY = headerArtworkScale
+                            }
                     )
                 }
                 Box(
@@ -624,15 +722,22 @@ private fun CustomCollapsingTopBar(
                     .fillMaxSize()
                     .statusBarsPadding()
             ) {
-                FilledIconButton(
+                GlassCircleIconButton(
                     modifier = Modifier.align(Alignment.TopStart).padding(start = 12.dp, top = 4.dp),
                     onClick = onBackPressed,
-                    colors = IconButtonDefaults.filledIconButtonColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow)
+                    contentDescription = stringResource(R.string.common_back),
+                    size = 40.dp,
+                    tier = GlassTier.Elevated,
+                    containerColor = GlassTokens.FillElevatedFallback,
+                    borderBrush = GlassTokens.SpecularBorderBrush,
+                    contentColor = GlassTokens.TextPrimary
                 ) {
-                    Icon(imageVector = Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(R.string.common_back))
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                        contentDescription = null,
+                        modifier = Modifier.size(20.dp)
+                    )
                 }
-
-
 
                 // Box contenedor para el título
                 Box(
@@ -656,10 +761,10 @@ private fun CustomCollapsingTopBar(
                             text = artist.name,
                             style = MaterialTheme.typography.headlineMedium.copy(
                                 fontSize = 26.sp,
-                                textGeometricTransform = TextGeometricTransform(scaleX = 1.2f),
+                                textGeometricTransform = TextGeometricTransform(scaleX = 1.08f),
                             ),
                             fontWeight = FontWeight.Bold,
-                            color = MaterialTheme.colorScheme.onSurface,
+                            color = GlassTokens.TextPrimary,
                             maxLines = titleMaxLines,
                             overflow = TextOverflow.Ellipsis
                         )
@@ -667,7 +772,7 @@ private fun CustomCollapsingTopBar(
                         Text(
                             text = formatSongCount(songsCount),
                             style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            color = GlassTokens.TextSecondary,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
@@ -677,8 +782,8 @@ private fun CustomCollapsingTopBar(
                 // Botón de Play
                 LargeExtendedFloatingActionButton(
                     onClick = onPlayClick,
-                    containerColor = MaterialTheme.colorScheme.primary,
-                    contentColor = MaterialTheme.colorScheme.onPrimary,
+                    containerColor = GlassTokens.VioletPrimary,
+                    contentColor = GlassTokens.TextOnAccent,
                     shape = DetailFabShape,
                     // Shadows of concave outlines are re-tessellated by the renderer on every
                     // frame: with this 360-point star it saturates it and freezes the UI.
@@ -701,10 +806,17 @@ private fun CustomCollapsingTopBar(
 
 @Composable
 private fun MusicIconPattern(modifier: Modifier = Modifier) {
-    val color1 = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.1f)
-    val color2 = MaterialTheme.colorScheme.primary.copy(alpha = 0.15f)
+    val color1 = Color.White.copy(alpha = 0.08f)
+    val color2 = GlassTokens.VioletHighlight.copy(alpha = 0.16f)
 
-    Box(modifier = modifier.background(MaterialTheme.colorScheme.primaryContainer)) {
+    Box(
+        modifier = modifier
+            .background(
+                Brush.verticalGradient(
+                    colors = listOf(GlassTokens.VioletDeep.copy(alpha = 0.55f), GlassTokens.CanvasObsidian)
+                )
+            )
+    ) {
         Icon(
             imageVector = Icons.Rounded.MusicNote,
             contentDescription = null, tint = color1,

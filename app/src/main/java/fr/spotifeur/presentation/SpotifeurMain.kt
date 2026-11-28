@@ -4,10 +4,8 @@ import android.graphics.RenderEffect as AndroidRenderEffect
 import android.graphics.Shader as AndroidShader
 import android.os.Build
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.core.LinearOutSlowInEasing
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
@@ -25,11 +23,9 @@ import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.NavigationBarDefaults
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
-import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
@@ -41,8 +37,11 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.asComposeRenderEffect
+import androidx.compose.ui.graphics.drawOutline
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
@@ -74,6 +73,13 @@ import fr.spotifeur.presentation.screens.AccountScreen
 import fr.spotifeur.presentation.utils.AppHapticsConfig
 import fr.spotifeur.presentation.utils.LocalAppHapticsConfig
 import fr.spotifeur.presentation.utils.NoOpHapticFeedback
+import fr.spotifeur.ui.glass.GlassMotionDurations
+import fr.spotifeur.ui.glass.GlassMotionEasing
+import fr.spotifeur.ui.glass.GlassMotionSpecs
+import fr.spotifeur.ui.glass.GlassTier
+import fr.spotifeur.ui.glass.GlassTokens
+import fr.spotifeur.ui.glass.LocalGlassMotion
+import fr.spotifeur.ui.glass.rememberGlassBlurEnabled
 import kotlinx.collections.immutable.persistentListOf
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
@@ -82,18 +88,36 @@ import kotlin.math.roundToInt
 
 private data class DismissUndoBarSlice(val isVisible: Boolean = false, val durationMillis: Long = 4000L)
 
+internal fun shouldShowStartupAuthScreen(
+    spotifyEnabled: Boolean,
+    hasYouTubeSession: Boolean,
+    guest: Boolean,
+    spotifySignInRequested: Boolean,
+    hasGoogleAccount: Boolean = false,
+): Boolean = (!spotifyEnabled && !hasYouTubeSession && !hasGoogleAccount && !guest) ||
+    (spotifySignInRequested && !spotifyEnabled)
+
 /** Main scaffold: floating bar, blurred content, unified player sheet. */
 @Composable
 fun SpotifeurMain(model: SpotifeurModel) {
     val discovery by model.discovery.collectAsStateWithLifecycle()
     val account by model.account.collectAsStateWithLifecycle()
+    val youTubeAccount by model.youTubeAccount.collectAsStateWithLifecycle()
+    val googleAccount by model.googleAccount.collectAsStateWithLifecycle()
     val guest by model.guest.collectAsStateWithLifecycle()
-    // Signing in is optional: a guest uses local files, YouTube Music and multi-service playlists.
-    if (!discovery.spotifyEnabled && !guest) {
+    val spotifySignInRequested by model.spotifySignInRequested.collectAsStateWithLifecycle()
+    // Signing in is optional: show the login hub when neither provider has an active session (unless guest mode is active)
+    // or when Settings explicitly requested Spotify sign-in while already using Google / YouTube Music.
+    if (shouldShowStartupAuthScreen(discovery.spotifyEnabled, youTubeAccount != null, guest, spotifySignInRequested, googleAccount != null)) {
         if (account.restoring) {
-            Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background))
+            Box(Modifier.fillMaxSize().background(GlassTokens.CanvasBlack))
         } else {
-            AccountScreen(model, account)
+            AccountScreen(
+                model = model,
+                account = account,
+                startWithSpotify = spotifySignInRequested,
+                onDismissSpotify = if (youTubeAccount != null || googleAccount != null) model::dismissSpotifySignInPrompt else null,
+            )
         }
         return
     }
@@ -139,13 +163,14 @@ fun SpotifeurMain(model: SpotifeurModel) {
         WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
     )
     val horizontalPadding = if (navBarStyle == NavBarStyle.DEFAULT) {
-        if (systemNavBarInset > 30.dp) 14.dp else systemNavBarInset
+        if (systemNavBarInset > 30.dp) 14.dp else systemNavBarInset.coerceIn(12.dp, 14.dp)
     } else {
         0.dp
     }
+    val motion = LocalGlassMotion.current
     val animatedBottomBarPadding by animateDpAsState(
         targetValue = if (navBarStyle == NavBarStyle.FULL_WIDTH) 0.dp else systemNavBarInset,
-        animationSpec = tween(400),
+        animationSpec = motion.spec(GlassMotionSpecs.SmoothDp),
         label = "BottomBarPadding"
     )
     val bottomBarPadding = animatedBottomBarPadding
@@ -155,7 +180,7 @@ fun SpotifeurMain(model: SpotifeurModel) {
     }
     val navBarVisibilityProgressState = animateFloatAsState(
         targetValue = if (shouldHideNavigationBar) 0f else 1f,
-        animationSpec = tween(durationMillis = 220, easing = LinearOutSlowInEasing),
+        animationSpec = motion.spec(GlassMotionSpecs.StandardFloat),
         label = "NavBarVisibilityProgress"
     )
     val navBarVisibilityProgress by navBarVisibilityProgressState
@@ -192,28 +217,28 @@ fun SpotifeurMain(model: SpotifeurModel) {
                     playerViewModel.stablePlayerState.map { it.currentSong?.id }.distinctUntilChanged()
                 }.collectAsStateWithLifecycle(initialValue = null)
                 val showPlayerContentArea = currentSongId != null
-                val navBarElevation = 3.dp
+                val blurEnabled = rememberGlassBlurEnabled()
+                val dockFillColor = GlassTokens.fillFor(GlassTier.Elevated, blurEnabled)
+                val cornerRadiusSpec = motion.spec(GlassMotionSpecs.SmoothDp)
                 val animatedNavBarCornerRadius = animateDpAsState(
                     targetValue = navBarCornerRadius.dp,
-                    animationSpec = tween(400),
+                    animationSpec = cornerRadiusSpec,
                     label = "NavBarCornerRadius"
                 )
                 val animatedDefaultTopCornerRadius = animateDpAsState(
-                    targetValue = if (showPlayerContentArea && !isMiniPlayerDismissing) 10.dp else navBarCornerRadius.dp,
-                    animationSpec = tween(400),
+                    targetValue = navBarCornerRadius.dp,
+                    animationSpec = cornerRadiusSpec,
                     label = "NavBarDefaultTopCornerRadius"
                 )
                 var componentHeightPx by remember { mutableStateOf(0) }
                 val density = LocalDensity.current
-                val shadowOverflowPx = remember(navBarElevation, density) { with(density) { (navBarElevation * 8).toPx() } }
                 val bottomBarPaddingPx = remember(bottomBarPadding, density) { with(density) { bottomBarPadding.toPx() } }
-                val navBarElevationPx = remember(navBarElevation, density) { with(density) { navBarElevation.toPx() } }
                 val navBarShapeCache = remember { NavBarShapeCache() }
 
                 Box(
                     modifier = Modifier.fillMaxWidth().height(navBarOccupiedHeight).clipToBounds()
                 ) {
-                    Surface(
+                    Box(
                         modifier = Modifier
                             .align(Alignment.BottomCenter)
                             .fillMaxWidth()
@@ -227,7 +252,7 @@ fun SpotifeurMain(model: SpotifeurModel) {
                                 }
                                 val routeHide = (1f - navBarVisibilityProgressState.value).coerceIn(0f, 1f)
                                 val hideFraction = maxOf(expansionHide, routeHide)
-                                translationY = (componentHeightPx + shadowOverflowPx + bottomBarPaddingPx) * hideFraction
+                                translationY = (componentHeightPx + bottomBarPaddingPx) * hideFraction
                                 alpha = 1f
                             }
                             .height(navBarHeight)
@@ -251,9 +276,20 @@ fun SpotifeurMain(model: SpotifeurModel) {
                                 }
                                 shape = navBarShapeCache.get(this, topDp.toPx(), bottomDp.toPx(), useSmoothCorners)
                                 clip = true
-                                shadowElevation = navBarElevationPx
+                                shadowElevation = 0f
+                            }
+                            .drawWithContent {
+                                drawRect(dockFillColor)
+                                drawRect(GlassTokens.SpecularSheenBrush)
+                                drawContent()
+                                navBarShapeCache.currentShape()?.let { dockShape ->
+                                    drawOutline(
+                                        outline = dockShape.createOutline(size, layoutDirection, this),
+                                        brush = GlassTokens.SpecularBorderBrush,
+                                        style = Stroke(width = 1.dp.toPx()),
+                                    )
+                                }
                             },
-                        color = NavigationBarDefaults.containerColor
                     ) {
                         PlayerInternalNavigationBar(
                             navController = navController,
@@ -322,16 +358,16 @@ fun SpotifeurMain(model: SpotifeurModel) {
             }
             AnimatedVisibility(
                 visible = isExpandedOrExpanding,
-                enter = fadeIn(animationSpec = tween(durationMillis = 350)),
-                exit = fadeOut(animationSpec = tween(durationMillis = 350)),
+                enter = fadeIn(animationSpec = motion.spec(GlassMotionSpecs.SmoothFloat)),
+                exit = fadeOut(animationSpec = motion.spec(GlassMotionSpecs.SmoothFloat)),
                 modifier = Modifier.fillMaxSize()
             ) {
                 Box(
                     modifier = Modifier
                         .fillMaxSize()
                         .background(
-                            MaterialTheme.colorScheme.surfaceContainerLowest.copy(
-                                alpha = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) 0.35f else 0.6f
+                            GlassTokens.CanvasBlack.copy(
+                                alpha = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && !disableBlurAllOver) 0.42f else 0.72f
                             )
                         )
                         .pointerInput(Unit) {
@@ -355,10 +391,17 @@ fun SpotifeurMain(model: SpotifeurModel) {
                     .map { DismissUndoBarSlice(it.showDismissUndoBar, it.undoBarVisibleDuration) }
                     .distinctUntilChanged()
             }.collectAsStateWithLifecycle(initialValue = DismissUndoBarSlice())
+            val undoMotion = LocalGlassMotion.current
             AnimatedVisibility(
                 visible = dismissUndoBarSlice.isVisible,
-                enter = slideInVertically(initialOffsetY = { it }) + fadeIn(),
-                exit = slideOutVertically(targetOffsetY = { -it }) + fadeOut(),
+                enter = slideInVertically(
+                    initialOffsetY = { it },
+                    animationSpec = undoMotion.transitionTween(GlassMotionDurations.Standard, GlassMotionEasing.Decelerate),
+                ) + fadeIn(undoMotion.spec(GlassMotionSpecs.FastFloat)),
+                exit = slideOutVertically(
+                    targetOffsetY = { it },
+                    animationSpec = undoMotion.transitionTween(GlassMotionDurations.Fast, GlassMotionEasing.Accelerate),
+                ) + fadeOut(undoMotion.spec(GlassMotionSpecs.FastExitFloat)),
                 modifier = Modifier
                     .align(Alignment.BottomCenter)
                     .padding(bottom = innerPadding.calculateBottomPadding() + MiniPlayerBottomSpacer)
@@ -408,6 +451,9 @@ private class NavBarShapeCache {
     private var lastBottomPx: Float = Float.NaN
     private var lastSmooth: Boolean = true
     private var cached: androidx.compose.ui.graphics.Shape = RectangleShape
+
+    fun currentShape(): androidx.compose.ui.graphics.Shape? =
+        if (lastTopPx.isNaN()) null else cached
 
     fun get(
         density: androidx.compose.ui.unit.Density,

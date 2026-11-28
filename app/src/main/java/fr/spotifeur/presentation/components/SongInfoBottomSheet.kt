@@ -18,14 +18,21 @@ import android.provider.Settings
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.MutableTransitionState
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.LocalOverscrollFactory
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.ui.graphics.graphicsLayer
@@ -120,6 +127,12 @@ import fr.spotifeur.presentation.viewmodel.PlayerViewModel
 import fr.spotifeur.presentation.components.subcomps.AutoSizingTextToFill
 import fr.spotifeur.presentation.components.subcomps.TightWrapText
 import fr.spotifeur.utils.formatDuration
+import fr.spotifeur.ui.glass.GlassMotionSpecs
+import fr.spotifeur.ui.glass.GlassMotionSprings
+import fr.spotifeur.ui.glass.GlassShapes
+import fr.spotifeur.ui.glass.GlassTokens
+import fr.spotifeur.ui.glass.LocalGlassMotion
+import fr.spotifeur.ui.glass.rememberGlassBlurEnabled
 import fr.spotifeur.ui.theme.ExpTitleTypography
 import fr.spotifeur.presentation.screens.TabAnimation
 
@@ -149,8 +162,25 @@ fun SongInfoBottomSheet(
     val spotifyPages = song.source == fr.spotifeur.data.MusicSource.Spotify && discovery.spotifyEnabled
     // Albums and artists open on Spotify with an account, on YouTube Music otherwise (issue #8).
     val catalogPages = !song.isLocal
-    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = sheetState) {
-        Column(
+    val blurEnabled = rememberGlassBlurEnabled()
+    val motion = LocalGlassMotion.current
+    val contentVisible = remember { MutableTransitionState(motion.reducedMotion).apply { targetState = true } }
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = sheetState,
+        containerColor = if (blurEnabled) GlassTokens.FillSheet else GlassTokens.FillSheetFallback,
+        contentColor = GlassTokens.TextPrimary,
+        scrimColor = GlassTokens.OverlayScrim,
+        tonalElevation = 0.dp,
+        shape = GlassShapes.sheetTop,
+        dragHandle = { BottomSheetDefaults.DragHandle(color = Color.White.copy(alpha = 0.28f)) }
+    ) {
+        AnimatedVisibility(
+            visibleState = contentVisible,
+            enter = if (motion.reducedMotion) EnterTransition.None else fadeIn(motion.spec(GlassMotionSpecs.FastFloat)),
+            exit = ExitTransition.None,
+        ) {
+            Column(
             modifier = Modifier
                 .fillMaxWidth()
                 .verticalScroll(rememberScrollState())
@@ -175,7 +205,11 @@ fun SongInfoBottomSheet(
                 onStartRadio = if (spotifyPages) onStartRadio else null,
             )
             onRemoveFromPlaylist?.let { remove ->
-                TextButton(onClick = { remove(); onDismiss() }, modifier = Modifier.fillMaxWidth()) {
+                TextButton(
+                    onClick = { remove(); onDismiss() },
+                    colors = ButtonDefaults.textButtonColors(contentColor = GlassTokens.TextError),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
                     Text(stringResource(R.string.playlist_remove_track))
                 }
             }
@@ -203,11 +237,16 @@ fun SongInfoBottomSheet(
                 onClick = if (catalogPages) onNavigateToArtist else null,
             )
             if (removeFromListTrigger != null) {
-                TextButton(onClick = removeFromListTrigger, modifier = Modifier.fillMaxWidth()) {
+                TextButton(
+                    onClick = removeFromListTrigger,
+                    colors = ButtonDefaults.textButtonColors(contentColor = GlassTokens.TextError),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
                     Text(stringResource(R.string.remove_from_queue))
                 }
             }
             Spacer(Modifier.height(12.dp))
+            }
         }
     }
 }
@@ -236,7 +275,9 @@ private fun OptionsSheetHeader(artwork: String?, title: String, subtitle: String
             model = artwork,
             contentDescription = stringResource(R.string.common_album_art),
             shape = artShape,
-            modifier = Modifier.size(72.dp),
+            modifier = Modifier
+                .size(72.dp)
+                .border(0.75.dp, GlassTokens.SpecularBorderBrush, artShape),
             contentScale = ContentScale.Crop
         )
         Column(Modifier.weight(1f)) {
@@ -245,6 +286,7 @@ private fun OptionsSheetHeader(artwork: String?, title: String, subtitle: String
                 fontFamily = GoogleSansRounded,
                 fontWeight = FontWeight.Bold,
                 style = MaterialTheme.typography.titleLarge,
+                color = GlassTokens.TextPrimary,
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
             )
@@ -252,7 +294,7 @@ private fun OptionsSheetHeader(artwork: String?, title: String, subtitle: String
                 text = subtitle,
                 modifier = Modifier.padding(top = 2.dp),
                 style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                color = GlassTokens.TextSecondary,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
@@ -273,8 +315,20 @@ private fun RadioAndPinRow(item: Music, playerViewModel: PlayerViewModel, onStar
             onClick = { playerViewModel.toggleDownloadItem(item) },
             modifier = Modifier.fillMaxWidth().height(58.dp),
             shape = RoundedCornerShape(26.dp),
+            colors = ButtonDefaults.filledTonalButtonColors(
+                containerColor = if (entry?.isComplete == true) GlassTokens.FillAccent else GlassTokens.FillSubtle,
+                contentColor = GlassTokens.TextPrimary
+            ),
+            border = BorderStroke(
+                width = if (entry?.isComplete == true) 1.dp else 0.75.dp,
+                brush = if (entry?.isComplete == true) GlassTokens.VioletBorderBrush else GlassTokens.SubtleBorderBrush
+            ),
         ) {
-            Icon(if (entry?.isComplete == true) Icons.Rounded.DownloadDone else Icons.Rounded.Download, contentDescription = null)
+            Icon(
+                if (entry?.isComplete == true) Icons.Rounded.DownloadDone else Icons.Rounded.Download,
+                contentDescription = null,
+                tint = if (entry?.isComplete == true) GlassTokens.VioletHighlight else GlassTokens.TextPrimary
+            )
             Spacer(Modifier.width(8.dp))
             Text(
                 when {
@@ -294,6 +348,11 @@ private fun RadioAndPinRow(item: Music, playerViewModel: PlayerViewModel, onStar
         onClick = { addingToPlaylist = true },
         modifier = Modifier.fillMaxWidth().height(58.dp),
         shape = RoundedCornerShape(26.dp),
+        colors = ButtonDefaults.filledTonalButtonColors(
+            containerColor = GlassTokens.FillSubtle,
+            contentColor = GlassTokens.TextPrimary
+        ),
+        border = BorderStroke(0.75.dp, GlassTokens.SubtleBorderBrush),
     ) {
         Icon(Icons.AutoMirrored.Rounded.PlaylistAdd, contentDescription = null)
         Spacer(Modifier.width(8.dp))
@@ -304,6 +363,11 @@ private fun RadioAndPinRow(item: Music, playerViewModel: PlayerViewModel, onStar
             onClick = onStartRadio,
             modifier = Modifier.weight(1f).height(58.dp),
             shape = RoundedCornerShape(26.dp),
+            colors = ButtonDefaults.filledTonalButtonColors(
+                containerColor = GlassTokens.FillSubtle,
+                contentColor = GlassTokens.TextPrimary
+            ),
+            border = BorderStroke(0.75.dp, GlassTokens.SubtleBorderBrush),
         ) {
             Icon(Icons.Rounded.Radio, contentDescription = null)
             Spacer(Modifier.width(8.dp))
@@ -313,8 +377,20 @@ private fun RadioAndPinRow(item: Music, playerViewModel: PlayerViewModel, onStar
             onClick = { playerViewModel.togglePin(item) },
             modifier = Modifier.weight(if (onStartRadio != null) 1.4f else 1f).height(58.dp),
             shape = RoundedCornerShape(26.dp),
+            colors = ButtonDefaults.filledTonalButtonColors(
+                containerColor = if (isPinned) GlassTokens.FillAccent else GlassTokens.FillSubtle,
+                contentColor = GlassTokens.TextPrimary
+            ),
+            border = BorderStroke(
+                width = if (isPinned) 1.dp else 0.75.dp,
+                brush = if (isPinned) GlassTokens.VioletBorderBrush else GlassTokens.SubtleBorderBrush
+            ),
         ) {
-            Icon(if (isPinned) Icons.Rounded.PushPin else Icons.Outlined.PushPin, contentDescription = null)
+            Icon(
+                if (isPinned) Icons.Rounded.PushPin else Icons.Outlined.PushPin,
+                contentDescription = null,
+                tint = if (isPinned) GlassTokens.VioletHighlight else GlassTokens.TextPrimary
+            )
             Spacer(Modifier.width(8.dp))
             Text(if (isPinned) stringResource(R.string.pin_remove) else stringResource(R.string.pin_add), maxLines = 1)
         }
@@ -335,11 +411,25 @@ fun EntityOptionsSheet(
     val saved by playerViewModel.model.favorites.collectAsStateWithLifecycle()
     val isLiked = item.id == playerViewModel.likedSongs.id
     val canSave = item.kind == MusicKind.Album || item.kind == MusicKind.Artist
+    val blurEnabled = rememberGlassBlurEnabled()
+    val motion = LocalGlassMotion.current
+    val contentVisible = remember { MutableTransitionState(motion.reducedMotion).apply { targetState = true } }
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+        containerColor = if (blurEnabled) GlassTokens.FillSheet else GlassTokens.FillSheetFallback,
+        contentColor = GlassTokens.TextPrimary,
+        scrimColor = GlassTokens.OverlayScrim,
+        tonalElevation = 0.dp,
+        shape = GlassShapes.sheetTop,
+        dragHandle = { BottomSheetDefaults.DragHandle(color = Color.White.copy(alpha = 0.28f)) }
     ) {
-        Column(
+        AnimatedVisibility(
+            visibleState = contentVisible,
+            enter = if (motion.reducedMotion) EnterTransition.None else fadeIn(motion.spec(GlassMotionSpecs.FastFloat)),
+            exit = ExitTransition.None,
+        ) {
+            Column(
             modifier = Modifier
                 .fillMaxWidth()
                 .verticalScroll(rememberScrollState())
@@ -369,6 +459,11 @@ fun EntityOptionsSheet(
                 onClick = { playerViewModel.shuffleItem(item); onDismiss() },
                 modifier = Modifier.fillMaxWidth().height(58.dp),
                 shape = RoundedCornerShape(26.dp),
+                colors = ButtonDefaults.filledTonalButtonColors(
+                    containerColor = GlassTokens.FillSubtle,
+                    contentColor = GlassTokens.TextPrimary
+                ),
+                border = BorderStroke(0.75.dp, GlassTokens.SubtleBorderBrush),
             ) {
                 Icon(Icons.Rounded.Shuffle, contentDescription = null)
                 Spacer(Modifier.width(8.dp))
@@ -379,6 +474,11 @@ fun EntityOptionsSheet(
                 onClick = { onDismiss(); onOpen() },
                 modifier = Modifier.fillMaxWidth().height(58.dp),
                 shape = RoundedCornerShape(26.dp),
+                colors = ButtonDefaults.filledTonalButtonColors(
+                    containerColor = GlassTokens.FillSubtle,
+                    contentColor = GlassTokens.TextPrimary
+                ),
+                border = BorderStroke(0.75.dp, GlassTokens.SubtleBorderBrush),
             ) {
                 Icon(
                     when (item.kind) {
@@ -409,6 +509,11 @@ fun EntityOptionsSheet(
                         onClick = { export(item) },
                         modifier = Modifier.weight(1f).height(58.dp),
                         shape = RoundedCornerShape(26.dp),
+                        colors = ButtonDefaults.filledTonalButtonColors(
+                            containerColor = GlassTokens.FillSubtle,
+                            contentColor = GlassTokens.TextPrimary
+                        ),
+                        border = BorderStroke(0.75.dp, GlassTokens.SubtleBorderBrush),
                     ) {
                         Icon(Icons.Rounded.TableChart, contentDescription = null)
                         Spacer(Modifier.width(8.dp))
@@ -419,9 +524,10 @@ fun EntityOptionsSheet(
                         modifier = Modifier.weight(1f).height(58.dp),
                         shape = RoundedCornerShape(26.dp),
                         colors = ButtonDefaults.filledTonalButtonColors(
-                            containerColor = MaterialTheme.colorScheme.errorContainer,
-                            contentColor = MaterialTheme.colorScheme.onErrorContainer,
+                            containerColor = GlassTokens.FillErrorFallback,
+                            contentColor = GlassTokens.TextError,
                         ),
+                        border = BorderStroke(0.75.dp, GlassTokens.ErrorBorderBrush),
                     ) {
                         Icon(Icons.Rounded.Delete, contentDescription = null)
                         Spacer(Modifier.width(8.dp))
@@ -431,6 +537,7 @@ fun EntityOptionsSheet(
                 if (deleting) DeletePlaylistDialog(playerViewModel.model, item, onDismiss = { deleting = false; onDismiss() })
             }
             Spacer(Modifier.height(12.dp))
+            }
         }
     }
 }
@@ -458,10 +565,17 @@ private fun SongInfoSegmentedListItem(
     Surface(
         modifier = modifier,
         shape = shape,
-        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+        color = GlassTokens.FillSubtle,
+        contentColor = GlassTokens.TextPrimary,
+        border = BorderStroke(0.75.dp, GlassTokens.SubtleBorderBrush)
     ) {
         ListItem(
-            colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+            colors = ListItemDefaults.colors(
+                containerColor = Color.Transparent,
+                headlineColor = GlassTokens.TextPrimary,
+                supportingColor = GlassTokens.TextSecondary,
+                leadingIconColor = GlassTokens.VioletHighlight
+            ),
             headlineContent = { Text(headline) },
             supportingContent = { Text(supporting) },
             leadingContent = {
@@ -522,10 +636,8 @@ private fun Row1Actions(
         }
     }
 
-    val pressSpec = spring<Float>(
-        dampingRatio = 0.8f,
-        stiffness = 300f
-    )
+    val motion = LocalGlassMotion.current
+    val pressSpec = motion.spec(GlassMotionSprings.standard<Float>())
 
     val pressFractionPlay by animateFloatAsState(
         targetValue = if (playVisualPressed) 1f else 0f,
@@ -550,15 +662,15 @@ private fun Row1Actions(
     // Local favorite button animations
     val favoriteButtonCornerRadius by animateDpAsState(
         targetValue = if (isFavorite) evenCornerRadiusElems else 60.dp,
-        animationSpec = tween(durationMillis = 300), label = "FavoriteCornerAnimation"
+        animationSpec = motion.spec(GlassMotionSpecs.StandardDp), label = "FavoriteCornerAnimation"
     )
     val favoriteButtonContainerColor by animateColorAsState(
-        targetValue = if (isFavorite) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceVariant,
-        animationSpec = tween(durationMillis = 300), label = "FavoriteContainerColorAnimation"
+        targetValue = if (isFavorite) GlassTokens.FillAccent else GlassTokens.FillSubtle,
+        animationSpec = motion.spec(GlassMotionSpecs.StandardColor), label = "FavoriteContainerColorAnimation"
     )
     val favoriteButtonContentColor by animateColorAsState(
-        targetValue = if (isFavorite) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant,
-        animationSpec = tween(durationMillis = 300), label = "FavoriteContentColorAnimation"
+        targetValue = if (isFavorite) GlassTokens.VioletHighlight else GlassTokens.TextSecondary,
+        animationSpec = motion.spec(GlassMotionSpecs.StandardColor), label = "FavoriteContentColorAnimation"
     )
 
     val favoriteButtonShape = remember(favoriteButtonCornerRadius) {
@@ -581,9 +693,10 @@ private fun Row1Actions(
                 .weight(weightPlay)
                 .heightIn(min = 80.dp),
             colors = ButtonDefaults.filledTonalButtonColors(
-                containerColor = MaterialTheme.colorScheme.primaryContainer,
-                contentColor = MaterialTheme.colorScheme.onPrimaryContainer
+                containerColor = GlassTokens.VioletPrimary,
+                contentColor = GlassTokens.TextOnAccent
             ),
+            border = BorderStroke(1.dp, GlassTokens.VioletBorderBrush),
             contentPadding = PaddingValues(horizontal = 10.dp),
             shape = playButtonShape,
             interactionSource = playInteractionSource,
@@ -617,7 +730,12 @@ private fun Row1Actions(
         if (onToggleFavorite != null) FilledIconButton(
             modifier = Modifier
                 .weight(weightFavorite)
-                .fillMaxHeight(),
+                .fillMaxHeight()
+                .border(
+                    width = if (isFavorite) 1.dp else 0.75.dp,
+                    brush = if (isFavorite) GlassTokens.VioletBorderBrush else GlassTokens.SubtleBorderBrush,
+                    shape = favoriteButtonShape
+                ),
             onClick = {
                 if (clickPending) return@FilledIconButton
                 clickPending = true
@@ -648,7 +766,12 @@ private fun Row1Actions(
         if (onShareClick != null) FilledTonalIconButton(
             modifier = Modifier
                 .weight(weightShare)
-                .fillMaxHeight(),
+                .fillMaxHeight()
+                .border(0.75.dp, GlassTokens.SubtleBorderBrush, CircleShape),
+            colors = IconButtonDefaults.filledTonalIconButtonColors(
+                containerColor = GlassTokens.FillSubtle,
+                contentColor = GlassTokens.TextPrimary
+            ),
             onClick = {
                 if (clickPending) return@FilledTonalIconButton
                 clickPending = true
@@ -704,10 +827,8 @@ private fun Row2Actions(
         }
     }
 
-    val pressSpec = spring<Float>(
-        dampingRatio = 0.8f,
-        stiffness = 300f
-    )
+    val motion = LocalGlassMotion.current
+    val pressSpec = motion.spec(GlassMotionSprings.standard<Float>())
 
     val pressFractionQueue by animateFloatAsState(
         targetValue = if (queueVisualPressed) 1f else 0f,
@@ -735,9 +856,10 @@ private fun Row2Actions(
                 .weight(weightQueue)
                 .heightIn(min = 66.dp),
             colors = ButtonDefaults.filledTonalButtonColors(
-                containerColor = MaterialTheme.colorScheme.tertiaryContainer,
-                contentColor = MaterialTheme.colorScheme.onTertiaryContainer
+                containerColor = GlassTokens.FillStandardFallback,
+                contentColor = GlassTokens.TextPrimary
             ),
+            border = BorderStroke(0.75.dp, GlassTokens.SpecularBorderBrush),
             contentPadding = PaddingValues(horizontal = 10.dp),
             shape = CircleShape,
             interactionSource = queueInteractionSource,
@@ -772,9 +894,10 @@ private fun Row2Actions(
                 .weight(weightNext)
                 .heightIn(min = 66.dp),
             colors = ButtonDefaults.filledTonalButtonColors(
-                containerColor = MaterialTheme.colorScheme.tertiary,
-                contentColor = MaterialTheme.colorScheme.onTertiary
+                containerColor = GlassTokens.FillAccent,
+                contentColor = GlassTokens.VioletHighlight
             ),
+            border = BorderStroke(1.dp, GlassTokens.VioletBorderBrush),
             contentPadding = PaddingValues(horizontal = 10.dp),
             shape = CircleShape,
             interactionSource = nextInteractionSource,

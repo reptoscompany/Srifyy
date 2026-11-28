@@ -1,6 +1,12 @@
 package fr.spotifeur.presentation.components.subcomps
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.core.MutableTransitionState
+import androidx.compose.animation.fadeIn
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -58,6 +64,10 @@ import fr.spotifeur.R
 import fr.spotifeur.data.model.Lyrics
 import fr.spotifeur.presentation.components.ToggleSegmentButton
 import fr.spotifeur.presentation.components.player.BottomToggleRow
+import fr.spotifeur.ui.glass.GlassMotionSpecs
+import fr.spotifeur.ui.glass.GlassShapes
+import fr.spotifeur.ui.glass.GlassTokens
+import fr.spotifeur.ui.glass.LocalGlassMotion
 import androidx.compose.ui.text.style.TextOverflow
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
@@ -93,24 +103,32 @@ fun LyricsMoreBottomSheet(
     onRepeatToggle: () -> Unit,
     onFavoriteToggle: () -> Unit,
     // Colors
-    containerColor: Color = MaterialTheme.colorScheme.surfaceContainerLow,
-    contentColor: Color = MaterialTheme.colorScheme.onSurface,
-    accentColor: Color = MaterialTheme.colorScheme.primary,
-    onAccentColor: Color = MaterialTheme.colorScheme.onPrimary,
-    tertiaryColor: Color = MaterialTheme.colorScheme.tertiary,
-    onTertiaryColor: Color = MaterialTheme.colorScheme.onTertiary
+    containerColor: Color = GlassTokens.FillSheetFallback,
+    contentColor: Color = GlassTokens.TextPrimary,
+    accentColor: Color = GlassTokens.VioletPrimary,
+    onAccentColor: Color = GlassTokens.TextOnAccent,
+    tertiaryColor: Color = GlassTokens.VioletHighlight,
+    onTertiaryColor: Color = GlassTokens.TextOnAccent
 ) {
     val navigationBarsPadding = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
     var showResetDialog by remember { mutableStateOf(false) }
+    val motion = LocalGlassMotion.current
+    val contentVisible = remember { MutableTransitionState(motion.reducedMotion).apply { targetState = true } }
 
     ModalBottomSheet(
         onDismissRequest = onDismissRequest,
         sheetState = sheetState,
         containerColor = containerColor,
         contentColor = contentColor,
-        shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
+        scrimColor = Color.Black.copy(alpha = 0.68f),
+        shape = GlassShapes.sheetTop,
         contentWindowInsets = { WindowInsets(top = 0, bottom = 0) }
     ) {
+        AnimatedVisibility(
+            visibleState = contentVisible,
+            enter = if (motion.reducedMotion) EnterTransition.None else fadeIn(motion.spec(GlassMotionSpecs.FastFloat)),
+            exit = ExitTransition.None,
+        ) {
         val screenHeight = LocalConfiguration.current.screenHeightDp.dp
         Column(
             modifier = Modifier
@@ -123,7 +141,7 @@ fun LyricsMoreBottomSheet(
         ) {
             // No Title - "Expressive" relies on visual grouping
 
-            val itemBackgroundColor = contentColor.copy(alpha = 0.08f)
+            val itemBackgroundColor = GlassTokens.FillSubtle
 
             // Lyrics Actions Group
             Column(
@@ -134,7 +152,7 @@ fun LyricsMoreBottomSheet(
                     modifier = Modifier
                         .padding(start = 6.dp, bottom = 6.dp),
                     text = stringResource(R.string.lyrics_title),
-                    color = accentColor,
+                    color = GlassTokens.VioletHighlight,
                     style = MaterialTheme.typography.bodyLargeEmphasized
                 )
                  // Save lyrics to .lrc
@@ -151,6 +169,11 @@ fun LyricsMoreBottomSheet(
                             .fillMaxWidth()
                             .clip(RoundedCornerShape(topStart = 18.dp, topEnd = 18.dp, bottomStart = 8.dp, bottomEnd = 8.dp))
                             .background(itemBackgroundColor)
+                            .border(
+                                0.75.dp,
+                                GlassTokens.SubtleBorderBrush,
+                                RoundedCornerShape(topStart = 18.dp, topEnd = 18.dp, bottomStart = 8.dp, bottomEnd = 8.dp)
+                            )
                             .clickable {
                                 onDismissRequest()
                                 onSaveLyricsAsLrc()
@@ -184,6 +207,7 @@ fun LyricsMoreBottomSheet(
                         .fillMaxWidth()
                         .clip(resetShape)
                         .background(itemBackgroundColor)
+                        .border(0.75.dp, GlassTokens.SubtleBorderBrush, resetShape)
                         .clickable {
                             showResetDialog = true
                         },
@@ -208,19 +232,19 @@ fun LyricsMoreBottomSheet(
                                 onResetImportedLyrics()
                             }
                         ) {
-                            Text(stringResource(R.string.common_reset), color = MaterialTheme.colorScheme.error, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Text(stringResource(R.string.common_reset), color = GlassTokens.TextError, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         }
                     },
                     dismissButton = {
                         androidx.compose.material3.TextButton(
                             onClick = { showResetDialog = false }
                         ) {
-                            Text(stringResource(R.string.common_cancel), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Text(stringResource(R.string.common_cancel), color = GlassTokens.TextSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         }
                     },
-                    containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-                    textContentColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                    titleContentColor = MaterialTheme.colorScheme.onSurface
+                    containerColor = GlassTokens.FillDialogFallback,
+                    textContentColor = GlassTokens.TextSecondary,
+                    titleContentColor = GlassTokens.TextPrimary
                 )
             }
 
@@ -233,7 +257,7 @@ fun LyricsMoreBottomSheet(
                     modifier = Modifier
                         .padding(start = 6.dp, bottom = 6.dp),
                     text = stringResource(R.string.lyrics_appearance_section),
-                    color = accentColor,
+                    color = GlassTokens.VioletHighlight,
                     style = MaterialTheme.typography.bodyLargeEmphasized
                  )
                 Column(
@@ -241,6 +265,7 @@ fun LyricsMoreBottomSheet(
                         .fillMaxWidth()
                         .clip(RoundedCornerShape(24.dp))
                         .background(itemBackgroundColor)
+                        .border(0.75.dp, GlassTokens.SubtleBorderBrush, RoundedCornerShape(24.dp))
                         .padding(14.dp),
                     verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
@@ -260,10 +285,12 @@ fun LyricsMoreBottomSheet(
                                 .weight(1f)
                                 .height(48.dp),
                             active = lyricsAlignment == "left",
-                            activeColor = accentColor,
-                            inactiveColor = containerColor,
-                            activeContentColor = onAccentColor,
-                            inactiveContentColor = contentColor.copy(alpha = 0.78f),
+                            activeColor = GlassTokens.FillAccent,
+                            inactiveColor = GlassTokens.FillPill,
+                            activeContentColor = GlassTokens.VioletHighlight,
+                            inactiveContentColor = GlassTokens.TextSecondary,
+                            borderBrush = GlassTokens.VioletBorderBrush,
+                            inactiveBorderBrush = GlassTokens.SubtleBorderBrush,
                             activeCornerRadius = 50.dp,
                             onClick = { onLyricsAlignmentChange("left") },
                             imageVector = Icons.AutoMirrored.Rounded.FormatAlignLeft,
@@ -275,10 +302,12 @@ fun LyricsMoreBottomSheet(
                                 .weight(1f)
                                 .height(48.dp),
                             active = lyricsAlignment == "center",
-                            activeColor = accentColor,
-                            inactiveColor = containerColor,
-                            activeContentColor = onAccentColor,
-                            inactiveContentColor = contentColor.copy(alpha = 0.78f),
+                            activeColor = GlassTokens.FillAccent,
+                            inactiveColor = GlassTokens.FillPill,
+                            activeContentColor = GlassTokens.VioletHighlight,
+                            inactiveContentColor = GlassTokens.TextSecondary,
+                            borderBrush = GlassTokens.VioletBorderBrush,
+                            inactiveBorderBrush = GlassTokens.SubtleBorderBrush,
                             activeCornerRadius = 50.dp,
                             onClick = { onLyricsAlignmentChange("center") },
                             imageVector = Icons.Rounded.FormatAlignCenter,
@@ -290,10 +319,12 @@ fun LyricsMoreBottomSheet(
                                 .weight(1f)
                                 .height(48.dp),
                             active = lyricsAlignment == "right",
-                            activeColor = accentColor,
-                            inactiveColor = containerColor,
-                            activeContentColor = onAccentColor,
-                            inactiveContentColor = contentColor.copy(alpha = 0.78f),
+                            activeColor = GlassTokens.FillAccent,
+                            inactiveColor = GlassTokens.FillPill,
+                            activeContentColor = GlassTokens.VioletHighlight,
+                            inactiveContentColor = GlassTokens.TextSecondary,
+                            borderBrush = GlassTokens.VioletBorderBrush,
+                            inactiveBorderBrush = GlassTokens.SubtleBorderBrush,
                             activeCornerRadius = 50.dp,
                             onClick = { onLyricsAlignmentChange("right") },
                             imageVector = Icons.AutoMirrored.Rounded.FormatAlignRight,
@@ -328,7 +359,7 @@ fun LyricsMoreBottomSheet(
                         modifier = Modifier
                             .padding(start = 6.dp, bottom = 6.dp),
                         text = stringResource(R.string.lyrics_controls_section),
-                        color = accentColor,
+                        color = GlassTokens.VioletHighlight,
                         style = MaterialTheme.typography.bodyLargeEmphasized
                     )
 
@@ -360,6 +391,16 @@ fun LyricsMoreBottomSheet(
                                     )
                                 )
                                 .background(itemBackgroundColor)
+                                .border(
+                                    0.75.dp,
+                                    GlassTokens.SubtleBorderBrush,
+                                    RoundedCornerShape(
+                                        topStart = 18.dp,
+                                        topEnd = 18.dp,
+                                        bottomStart = if (isSyncLast) 24.dp else 8.dp,
+                                        bottomEnd = if (isSyncLast) 24.dp else 8.dp
+                                    )
+                                )
                                 .clickable {
                                     onDismissRequest()
                                     onToggleSyncControls()
@@ -404,6 +445,16 @@ fun LyricsMoreBottomSheet(
                                     )
                                 )
                                 .background(itemBackgroundColor)
+                                .border(
+                                    0.75.dp,
+                                    GlassTokens.SubtleBorderBrush,
+                                    RoundedCornerShape(
+                                        topStart = if (isRomanizationFirst) 18.dp else 8.dp,
+                                        topEnd = if (isRomanizationFirst) 18.dp else 8.dp,
+                                        bottomStart = if (isRomanizationLast) 24.dp else 8.dp,
+                                        bottomEnd = if (isRomanizationLast) 24.dp else 8.dp
+                                    )
+                                )
                                 .clickable { onShowRomanizationChange(!showRomanization) },
                             colors = ListItemDefaults.colors(
                                 containerColor = Color.Transparent,
@@ -445,6 +496,16 @@ fun LyricsMoreBottomSheet(
                                     )
                                 )
                                 .background(itemBackgroundColor)
+                                .border(
+                                    0.75.dp,
+                                    GlassTokens.SubtleBorderBrush,
+                                    RoundedCornerShape(
+                                        topStart = if (isTranslationFirst) 18.dp else 8.dp,
+                                        topEnd = if (isTranslationFirst) 18.dp else 8.dp,
+                                        bottomStart = if (isTranslationLast) 24.dp else 8.dp,
+                                        bottomEnd = if (isTranslationLast) 24.dp else 8.dp
+                                    )
+                                )
                                 .clickable { onShowTranslationChange(!showTranslation) },
                             colors = ListItemDefaults.colors(
                                 containerColor = Color.Transparent,
@@ -489,7 +550,17 @@ fun LyricsMoreBottomSheet(
                                         bottomEnd = if (isImmersiveLast) 24.dp else 8.dp
                                     )
                                 )
-                                .background(itemBackgroundColor),
+                                .background(itemBackgroundColor)
+                                .border(
+                                    0.75.dp,
+                                    GlassTokens.SubtleBorderBrush,
+                                    RoundedCornerShape(
+                                        topStart = 8.dp,
+                                        topEnd = 8.dp,
+                                        bottomStart = if (isImmersiveLast) 24.dp else 8.dp,
+                                        bottomEnd = if (isImmersiveLast) 24.dp else 8.dp
+                                    )
+                                ),
                             colors = ListItemDefaults.colors(
                                 containerColor = Color.Transparent,
                                 headlineColor = contentColor,
@@ -531,6 +602,16 @@ fun LyricsMoreBottomSheet(
                                     )
                                 )
                                 .background(itemBackgroundColor)
+                                .border(
+                                    0.75.dp,
+                                    GlassTokens.SubtleBorderBrush,
+                                    RoundedCornerShape(
+                                        topStart = 8.dp,
+                                        topEnd = 8.dp,
+                                        bottomStart = 24.dp,
+                                        bottomEnd = 24.dp
+                                    )
+                                )
                                 .clickable { onKeepScreenOnChange(!keepScreenOn) },
                             colors = ListItemDefaults.colors(
                                 containerColor = Color.Transparent,
@@ -565,6 +646,7 @@ fun LyricsMoreBottomSheet(
                     onFavoriteToggle = onFavoriteToggle
                 )
             }
+        }
         }
     }
 }

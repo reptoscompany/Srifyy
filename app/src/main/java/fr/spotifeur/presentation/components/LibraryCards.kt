@@ -137,6 +137,8 @@ import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
 import androidx.compose.animation.shrinkHorizontally
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
@@ -206,6 +208,18 @@ import fr.spotifeur.presentation.components.subcomps.TightWrapText
 import fr.spotifeur.utils.formatDuration
 import fr.spotifeur.ui.theme.ExpTitleTypography
 import fr.spotifeur.presentation.screens.TabAnimation
+import fr.spotifeur.ui.glass.GlassCard
+import fr.spotifeur.ui.glass.GlassMotionDurations
+import fr.spotifeur.ui.glass.GlassMotionSpecs
+import fr.spotifeur.ui.glass.GlassMotionSprings
+import fr.spotifeur.ui.glass.GlassShapes
+import fr.spotifeur.ui.glass.GlassShimmerBox
+import fr.spotifeur.ui.glass.GlassSurface
+import fr.spotifeur.ui.glass.GlassTier
+import fr.spotifeur.ui.glass.GlassTokens
+import fr.spotifeur.ui.glass.GlassTypography
+import fr.spotifeur.ui.glass.LocalGlassMotion
+import androidx.compose.ui.graphics.lerp as lerpColor
 
 @androidx.annotation.OptIn(UnstableApi::class)
 @Composable
@@ -221,49 +235,36 @@ fun AlbumGridItemRedesigned(
     onSelectionToggle: () -> Unit = {}
 ) {
     val albumColorSchemePair by albumColorSchemePairFlow.collectAsStateWithLifecycle()
-    val systemIsDark = LocalSpotifeurDarkTheme.current
-
-    // 1. Obtén el colorScheme del tema actual aquí, en el scope Composable.
     val currentMaterialColorScheme = MaterialTheme.colorScheme
 
-    val itemDesignColorScheme = remember(albumColorSchemePair, systemIsDark, currentMaterialColorScheme) {
-        // 2. Ahora, currentMaterialColorScheme es una variable estable que puedes usar.
-        albumColorSchemePair?.let { pair ->
-            if (systemIsDark) pair.dark else pair.light
-        } ?: currentMaterialColorScheme // Usa la variable capturada
+    val itemDesignColorScheme = remember(albumColorSchemePair, currentMaterialColorScheme) {
+        albumColorSchemePair?.dark ?: currentMaterialColorScheme
     }
 
-    val gradientBaseColor = itemDesignColorScheme.primaryContainer
-    val onGradientColor = itemDesignColorScheme.onPrimaryContainer
-    val cardCornerRadius = 20.dp
-    val cardShape = RoundedCornerShape(cardCornerRadius)
+    val glassFooterBase = remember(itemDesignColorScheme) {
+        lerpColor(GlassTokens.CharcoalDeep, itemDesignColorScheme.primaryContainer, 0.28f)
+    }
+    val motion = LocalGlassMotion.current
+    val cardShape = GlassShapes.md
     val selectionScale by animateFloatAsState(
         targetValue = if (isSelected) 0.985f else 1f,
-        animationSpec = tween(durationMillis = 220),
+        animationSpec = motion.spec(GlassMotionSprings.snappy()),
         label = "albumGridSelectionScale"
-    )
-    val selectionBorderWidth by animateDpAsState(
-        targetValue = if (isSelected) 2.dp else 0.dp,
-        animationSpec = tween(durationMillis = 220),
-        label = "albumGridSelectionBorder"
     )
 
     if (isLoading) {
-        Card(
+        GlassSurface(
             modifier = Modifier.fillMaxWidth(),
             shape = cardShape,
-            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.3f))
+            tier = GlassTier.Subtle,
+            includeSheen = false,
         ) {
-            Column(
-                modifier = Modifier.background(
-                    color = MaterialTheme.colorScheme.primaryContainer,
-                    shape = cardShape
-                )
-            ) {
-                ShimmerBox(
+            Column {
+                GlassShimmerBox(
                     modifier = Modifier
                         .aspectRatio(3f / 2f)
-                        .fillMaxSize()
+                        .fillMaxSize(),
+                    shape = RoundedCornerShape(0.dp),
                 )
                 Column(
                     modifier = Modifier
@@ -272,64 +273,51 @@ fun AlbumGridItemRedesigned(
                         .padding(12.dp),
                     verticalArrangement = Arrangement.Center
                 ) {
-                    ShimmerBox(
+                    GlassShimmerBox(
                         modifier = Modifier
                             .fillMaxWidth(0.8f)
-                            .height(20.dp)
-                            .clip(RoundedCornerShape(4.dp))
+                            .height(18.dp),
+                        shape = RoundedCornerShape(4.dp),
                     )
-                    Spacer(modifier = Modifier.height(4.dp))
-                    ShimmerBox(
+                    Spacer(modifier = Modifier.height(6.dp))
+                    GlassShimmerBox(
                         modifier = Modifier
                             .fillMaxWidth(0.6f)
-                            .height(16.dp)
-                            .clip(RoundedCornerShape(4.dp))
+                            .height(14.dp),
+                        shape = RoundedCornerShape(4.dp),
                     )
-                    Spacer(modifier = Modifier.height(4.dp))
-                    ShimmerBox(
+                    Spacer(modifier = Modifier.height(6.dp))
+                    GlassShimmerBox(
                         modifier = Modifier
                             .fillMaxWidth(0.4f)
-                            .height(16.dp)
-                            .clip(RoundedCornerShape(4.dp))
+                            .height(12.dp),
+                        shape = RoundedCornerShape(4.dp),
                     )
                 }
             }
         }
     } else {
-        Card(
+        GlassCard(
+            onClick = {
+                if (isSelectionMode) {
+                    onSelectionToggle()
+                } else {
+                    onClick()
+                }
+            },
+            onLongClick = onLongPress,
             modifier = Modifier
                 .fillMaxWidth()
-                .scale(selectionScale)
-                .then(
-                    if (isSelected) {
-                        Modifier.border(
-                            width = selectionBorderWidth,
-                            color = MaterialTheme.colorScheme.primary,
-                            shape = cardShape
-                        )
-                    } else {
-                        Modifier
-                    }
-                )
-                .clip(cardShape)
-                .combinedClickable(
-                    onClick = {
-                        if (isSelectionMode) {
-                            onSelectionToggle()
-                        } else {
-                            onClick()
-                        }
-                    },
-                    onLongClick = onLongPress
-                ),
+                .scale(selectionScale),
             shape = cardShape,
-            //elevation = CardDefaults.cardElevation(defaultElevation = 4.dp, pressedElevation = 8.dp),
-            colors = CardDefaults.cardColors(containerColor = itemDesignColorScheme.surfaceVariant.copy(alpha = 0.3f))
+            tier = if (isSelected) GlassTier.Accent else GlassTier.Standard,
+            borderWidth = if (isSelected) 1.5.dp else 1.dp,
+            borderBrush = if (isSelected) GlassTokens.VioletBorderBrush else GlassTokens.SpecularBorderBrush,
         ) {
             Box {
                 Column(
                     modifier = Modifier.background(
-                        color = gradientBaseColor,
+                        color = glassFooterBase.copy(alpha = 0.85f),
                         shape = cardShape
                     )
                 ) {
@@ -339,8 +327,6 @@ fun AlbumGridItemRedesigned(
                             model = album.albumArtUriString,
                             contentDescription = stringResource(R.string.common_album_art_for_title, album.title),
                             contentScale = ContentScale.Crop,
-                            // Reducido el tamaño para mejorar el rendimiento del scroll, como se sugiere en el informe.
-                            // ContentScale.Crop se encargará de ajustar la imagen al aspect ratio.
                             targetSize = Size(256, 256),
                             modifier = Modifier
                                 .aspectRatio(3f / 2f)
@@ -349,11 +335,16 @@ fun AlbumGridItemRedesigned(
                                 isLoadingImage = state is AsyncImagePainter.State.Loading
                             }
                         )
-                        if (isLoadingImage) {
-                            ShimmerBox(
+                        androidx.compose.animation.AnimatedVisibility(
+                            visible = isLoadingImage,
+                            enter = fadeIn(motion.spec(GlassMotionSpecs.VeryFastFloat)),
+                            exit = fadeOut(motion.spec(GlassMotionSpecs.FastExitFloat)),
+                        ) {
+                            GlassShimmerBox(
                                 modifier = Modifier
                                     .aspectRatio(3f / 2f)
-                                    .fillMaxSize()
+                                    .fillMaxSize(),
+                                shape = RoundedCornerShape(0.dp),
                             )
                         }
                         Box(
@@ -361,13 +352,15 @@ fun AlbumGridItemRedesigned(
                                 .fillMaxSize()
                                 .aspectRatio(3f / 2f)
                                 .background(
-                                    remember(gradientBaseColor) { // Recordar el Brush
+                                    remember(glassFooterBase) {
                                         Brush.verticalGradient(
                                             colors = listOf(
-                                                Color.Transparent, gradientBaseColor
+                                                Color.Transparent,
+                                                glassFooterBase.copy(alpha = 0.92f)
                                             )
                                         )
-                                    })
+                                    }
+                                )
                         )
                     }
                     Column(
@@ -378,33 +371,54 @@ fun AlbumGridItemRedesigned(
                         verticalArrangement = Arrangement.Center
                     ) {
                         Text(
-                            album.title,
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.Bold,
-                            color = onGradientColor,
+                            text = album.title,
+                            style = GlassTypography.cardTitle,
+                            color = GlassTokens.TextPrimary,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
-                        Text(album.artist, style = MaterialTheme.typography.bodySmall, color = onGradientColor.copy(alpha = 0.85f), maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        if (album.songCount > 0) Text(formatSongCount(album.songCount), style = MaterialTheme.typography.bodySmall, color = onGradientColor.copy(alpha = 0.7f), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Spacer(modifier = Modifier.height(2.dp))
+                        Text(
+                            text = album.artist,
+                            style = GlassTypography.cardSubtitle,
+                            color = GlassTokens.TextSecondary,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        if (album.songCount > 0) {
+                            Text(
+                                text = formatSongCount(album.songCount),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = GlassTokens.TextMuted,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
                     }
                 }
 
-                if (isSelectionMode && isSelected) {
+                androidx.compose.animation.AnimatedVisibility(
+                    visible = isSelectionMode && isSelected,
+                    modifier = Modifier
+                        .align(Alignment.TopEnd)
+                        .padding(10.dp),
+                    enter = fadeIn(motion.spec(GlassMotionSpecs.VeryFastFloat)) +
+                        scaleIn(initialScale = 0.8f, animationSpec = motion.spec(GlassMotionSprings.snappy())),
+                    exit = fadeOut(motion.spec(GlassMotionSpecs.FastExitFloat)) +
+                        scaleOut(targetScale = 0.8f, animationSpec = motion.spec(GlassMotionSpecs.FastExitFloat)),
+                ) {
                     Box(
                         modifier = Modifier
-                            .align(Alignment.TopEnd)
-                            .padding(10.dp)
                             .size(28.dp)
                             .background(
-                                color = MaterialTheme.colorScheme.primary,
+                                color = GlassTokens.VioletPrimary,
                                 shape = CircleShape
                             ),
                         contentAlignment = Alignment.Center
                     ) {
                         Text(
                             text = selectionIndex?.toString() ?: "✓",
-                            color = MaterialTheme.colorScheme.onPrimary,
+                            color = GlassTokens.TextOnAccent,
                             style = MaterialTheme.typography.labelMedium,
                             fontWeight = FontWeight.Bold
                         )
@@ -417,72 +431,159 @@ fun AlbumGridItemRedesigned(
 
 @androidx.annotation.OptIn(UnstableApi::class)
 @Composable
-fun ArtistListItem(artist: Artist, onClick: () -> Unit, isLoading: Boolean = false, onLongPress: () -> Unit = {}) {
+fun ArtistListItem(
+    artist: Artist,
+    onClick: () -> Unit,
+    isLoading: Boolean = false,
+    onLongPress: () -> Unit = {},
+    useGlass: Boolean = false,
+) {
     val compact = LocalCompactLists.current
-    Card(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(CardDefaults.shape)
-            .combinedClickable(onClick = onClick, onLongClick = onLongPress),
-        colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.surfaceContainerLow
-        )
-    ) {
-        Row(modifier = Modifier.padding(if (compact) 7.dp else 12.dp), verticalAlignment = Alignment.CenterVertically) {
-            if (isLoading) {
-                // Skeleton loading state
-                ShimmerBox(
-                    modifier = Modifier
-                        .size(if (compact) 36.dp else 48.dp)
-                        .clip(CircleShape)
-                )
-                Spacer(modifier = Modifier.width(16.dp))
-                Column {
-                    ShimmerBox(
-                        modifier = Modifier
-                            .fillMaxWidth(0.6f)
-                            .height(20.dp)
-                            .clip(RoundedCornerShape(4.dp))
+    val motion = LocalGlassMotion.current
+    val crossfadeMillis = motion.duration(GlassMotionDurations.Standard)
+    if (useGlass) {
+        GlassCard(
+            onClick = onClick,
+            onLongClick = onLongPress,
+            modifier = Modifier.fillMaxWidth(),
+            shape = GlassShapes.md,
+            tier = GlassTier.Subtle,
+            borderBrush = GlassTokens.SubtleBorderBrush,
+        ) {
+            Row(modifier = Modifier.padding(if (compact) 8.dp else 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                if (isLoading) {
+                    GlassShimmerBox(
+                        modifier = Modifier.size(if (compact) 36.dp else 48.dp),
+                        shape = CircleShape,
                     )
-                    Spacer(modifier = Modifier.height(4.dp))
-                    ShimmerBox(
-                        modifier = Modifier
-                            .fillMaxWidth(0.3f)
-                            .height(16.dp)
-                            .clip(RoundedCornerShape(4.dp))
-                    )
-                }
-            } else {
-                Box(
-                    modifier = Modifier
-                        .size(if (compact) 36.dp else 48.dp)
-                        .clip(CircleShape)
-                        .background(MaterialTheme.colorScheme.primaryContainer),
-                    contentAlignment = Alignment.Center
-                ) {
-                    if (!artist.effectiveImageUrl.isNullOrEmpty()) {
-                        AsyncImage(
-                            model = ImageRequest.Builder(LocalContext.current)
-                                .data(artist.effectiveImageUrl)
-                                .crossfade(true)
-                                .build(),
-                            contentDescription = artist.name,
-                            contentScale = ContentScale.Crop,
-                            modifier = Modifier.fillMaxSize()
+                    Spacer(modifier = Modifier.width(16.dp))
+                    Column {
+                        GlassShimmerBox(
+                            modifier = Modifier
+                                .fillMaxWidth(0.6f)
+                                .height(18.dp),
+                            shape = RoundedCornerShape(4.dp),
                         )
-                    } else {
-                        Icon(
-                            painter = painterResource(R.drawable.rounded_artist_24),
-                            contentDescription = stringResource(R.string.common_artist),
-                            modifier = Modifier.padding(8.dp),
-                            tint = MaterialTheme.colorScheme.onPrimaryContainer
+                        Spacer(modifier = Modifier.height(6.dp))
+                        GlassShimmerBox(
+                            modifier = Modifier
+                                .fillMaxWidth(0.3f)
+                                .height(14.dp),
+                            shape = RoundedCornerShape(4.dp),
+                        )
+                    }
+                } else {
+                    Box(
+                        modifier = Modifier
+                            .size(if (compact) 36.dp else 48.dp)
+                            .clip(CircleShape)
+                            .background(GlassTokens.FillAccent)
+                            .border(0.75.dp, GlassTokens.VioletBorderBrush, CircleShape),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        if (!artist.effectiveImageUrl.isNullOrEmpty()) {
+                            AsyncImage(
+                                model = ImageRequest.Builder(LocalContext.current)
+                                    .data(artist.effectiveImageUrl)
+                                    .crossfade(crossfadeMillis)
+                                    .build(),
+                                contentDescription = artist.name,
+                                contentScale = ContentScale.Crop,
+                                modifier = Modifier.fillMaxSize()
+                            )
+                        } else {
+                            Icon(
+                                painter = painterResource(R.drawable.rounded_artist_24),
+                                contentDescription = stringResource(R.string.common_artist),
+                                modifier = Modifier.padding(8.dp),
+                                tint = GlassTokens.VioletHighlight
+                            )
+                        }
+                    }
+                    Spacer(modifier = Modifier.width(16.dp))
+                    Column {
+                        Text(
+                            text = artist.name,
+                            style = GlassTypography.cardTitle,
+                            color = GlassTokens.TextPrimary,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        Text(
+                            text = stringResource(R.string.common_artist),
+                            style = GlassTypography.cardSubtitle,
+                            color = GlassTokens.TextSecondary
                         )
                     }
                 }
-                Spacer(modifier = Modifier.width(16.dp))
-                Column {
-                    Text(artist.name, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-                    Text("Artiste", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        }
+    } else {
+        Card(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(CardDefaults.shape)
+                .combinedClickable(onClick = onClick, onLongClick = onLongPress),
+            colors = CardDefaults.cardColors(
+                containerColor = MaterialTheme.colorScheme.surfaceContainerLow
+            )
+        ) {
+            Row(modifier = Modifier.padding(if (compact) 7.dp else 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                if (isLoading) {
+                    // Skeleton loading state
+                    ShimmerBox(
+                        modifier = Modifier
+                            .size(if (compact) 36.dp else 48.dp)
+                            .clip(CircleShape)
+                    )
+                    Spacer(modifier = Modifier.width(16.dp))
+                    Column {
+                        ShimmerBox(
+                            modifier = Modifier
+                                .fillMaxWidth(0.6f)
+                                .height(20.dp)
+                                .clip(RoundedCornerShape(4.dp))
+                        )
+                        Spacer(modifier = Modifier.height(4.dp))
+                        ShimmerBox(
+                            modifier = Modifier
+                                .fillMaxWidth(0.3f)
+                                .height(16.dp)
+                                .clip(RoundedCornerShape(4.dp))
+                        )
+                    }
+                } else {
+                    Box(
+                        modifier = Modifier
+                            .size(if (compact) 36.dp else 48.dp)
+                            .clip(CircleShape)
+                            .background(MaterialTheme.colorScheme.primaryContainer),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        if (!artist.effectiveImageUrl.isNullOrEmpty()) {
+                            AsyncImage(
+                                model = ImageRequest.Builder(LocalContext.current)
+                                    .data(artist.effectiveImageUrl)
+                                    .crossfade(crossfadeMillis)
+                                    .build(),
+                                contentDescription = artist.name,
+                                contentScale = ContentScale.Crop,
+                                modifier = Modifier.fillMaxSize()
+                            )
+                        } else {
+                            Icon(
+                                painter = painterResource(R.drawable.rounded_artist_24),
+                                contentDescription = stringResource(R.string.common_artist),
+                                modifier = Modifier.padding(8.dp),
+                                tint = MaterialTheme.colorScheme.onPrimaryContainer
+                            )
+                        }
+                    }
+                    Spacer(modifier = Modifier.width(16.dp))
+                    Column {
+                        Text(artist.name, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                        Text("Artiste", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
                 }
             }
         }
@@ -500,66 +601,242 @@ fun AlbumListItem(
     isSelected: Boolean = false,
     selectionIndex: Int? = null,
     onLongPress: () -> Unit = {},
-    onSelectionToggle: () -> Unit = {}
+    onSelectionToggle: () -> Unit = {},
+    useGlass: Boolean = false,
 ) {
     val albumColorSchemePair by albumColorSchemePairFlow.collectAsStateWithLifecycle()
     val systemIsDark = LocalSpotifeurDarkTheme.current
     val currentMaterialColorScheme = MaterialTheme.colorScheme
 
-    val itemDesignColorScheme = remember(albumColorSchemePair, systemIsDark, currentMaterialColorScheme) {
+    val itemDesignColorScheme = remember(albumColorSchemePair, systemIsDark, currentMaterialColorScheme, useGlass) {
         albumColorSchemePair?.let { pair ->
-            if (systemIsDark) pair.dark else pair.light
+            if (useGlass || systemIsDark) pair.dark else pair.light
         } ?: currentMaterialColorScheme
     }
 
-    val gradientBaseColor = itemDesignColorScheme.primaryContainer
-    val onGradientColor = itemDesignColorScheme.onPrimaryContainer
-    val cardCornerRadius = 16.dp
-    val cardShape = RoundedCornerShape(cardCornerRadius)
+    val gradientBaseColor = if (useGlass) {
+        lerpColor(GlassTokens.CharcoalDeep, itemDesignColorScheme.primaryContainer, 0.26f)
+    } else {
+        itemDesignColorScheme.primaryContainer
+    }
+    val onGradientColor = if (useGlass) GlassTokens.TextPrimary else itemDesignColorScheme.onPrimaryContainer
+    val motion = LocalGlassMotion.current
+    val cardShape = if (useGlass) GlassShapes.md else RoundedCornerShape(16.dp)
     val selectionScale by animateFloatAsState(
         targetValue = if (isSelected) 0.99f else 1f,
-        animationSpec = tween(durationMillis = 200),
+        animationSpec = motion.spec(GlassMotionSprings.snappy()),
         label = "albumListSelectionScale"
     )
     val selectionBorderWidth by animateDpAsState(
         targetValue = if (isSelected) 2.dp else 0.dp,
-        animationSpec = tween(durationMillis = 200),
+        animationSpec = motion.spec(GlassMotionSpecs.FastDp),
         label = "albumListSelectionBorder"
     )
 
     if (isLoading) {
-        Card(
+        if (useGlass) {
+            GlassSurface(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(if (LocalCompactLists.current) 58.dp else 80.dp),
+                shape = cardShape,
+                tier = GlassTier.Subtle,
+                includeSheen = false,
+            ) {
+                Row(modifier = Modifier.fillMaxSize()) {
+                    GlassShimmerBox(
+                        modifier = Modifier
+                            .aspectRatio(1f)
+                            .fillMaxHeight(),
+                        shape = RoundedCornerShape(0.dp),
+                    )
+                    Column(
+                        modifier = Modifier
+                            .weight(1f)
+                            .padding(12.dp),
+                        verticalArrangement = Arrangement.Center
+                    ) {
+                        GlassShimmerBox(
+                            modifier = Modifier
+                                .fillMaxWidth(0.6f)
+                                .height(16.dp),
+                            shape = RoundedCornerShape(4.dp),
+                        )
+                        Spacer(modifier = Modifier.height(8.dp))
+                        GlassShimmerBox(
+                            modifier = Modifier
+                                .fillMaxWidth(0.4f)
+                                .height(14.dp),
+                            shape = RoundedCornerShape(4.dp),
+                        )
+                    }
+                }
+            }
+        } else {
+            Card(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(if (LocalCompactLists.current) 58.dp else 80.dp),
+                shape = cardShape,
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.3f))
+            ) {
+                Row(modifier = Modifier.fillMaxSize()) {
+                    ShimmerBox(
+                        modifier = Modifier
+                            .aspectRatio(1f)
+                            .fillMaxHeight()
+                    )
+                    Column(
+                        modifier = Modifier
+                            .weight(1f)
+                            .padding(12.dp),
+                        verticalArrangement = Arrangement.Center
+                    ) {
+                        ShimmerBox(
+                            modifier = Modifier
+                                .fillMaxWidth(0.6f)
+                                .height(16.dp)
+                                .clip(RoundedCornerShape(4.dp))
+                        )
+                        Spacer(modifier = Modifier.height(8.dp))
+                        ShimmerBox(
+                            modifier = Modifier
+                                .fillMaxWidth(0.4f)
+                                .height(14.dp)
+                                .clip(RoundedCornerShape(4.dp))
+                        )
+                    }
+                }
+            }
+        }
+    } else if (useGlass) {
+        GlassCard(
+            onClick = {
+                if (isSelectionMode) {
+                    onSelectionToggle()
+                } else {
+                    onClick()
+                }
+            },
+            onLongClick = onLongPress,
             modifier = Modifier
                 .fillMaxWidth()
-                .height(if (LocalCompactLists.current) 58.dp else 80.dp),
+                .height(if (LocalCompactLists.current) 62.dp else 88.dp)
+                .scale(selectionScale),
             shape = cardShape,
-            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.3f))
+            tier = if (isSelected) GlassTier.Accent else GlassTier.Standard,
+            borderWidth = if (isSelected) 1.5.dp else 1.dp,
+            borderBrush = if (isSelected) GlassTokens.VioletBorderBrush else GlassTokens.SubtleBorderBrush,
         ) {
-            Row(modifier = Modifier.fillMaxSize()) {
-                ShimmerBox(
+            Box(modifier = Modifier.fillMaxSize()) {
+                Row(modifier = Modifier.fillMaxSize()) {
+                    Box(
+                        modifier = Modifier
+                            .aspectRatio(1f)
+                            .fillMaxHeight()
+                    ) {
+                        var isLoadingImage by remember { mutableStateOf(true) }
+                        SmartImage(
+                            model = album.albumArtUriString,
+                            contentDescription = stringResource(R.string.common_album_art_for_title, album.title),
+                            contentScale = ContentScale.Crop,
+                            targetSize = Size(256, 256),
+                            modifier = Modifier.fillMaxSize(),
+                            onState = { state ->
+                                isLoadingImage = state is AsyncImagePainter.State.Loading
+                            }
+                        )
+                        androidx.compose.animation.AnimatedVisibility(
+                            visible = isLoadingImage,
+                            enter = fadeIn(motion.spec(GlassMotionSpecs.VeryFastFloat)),
+                            exit = fadeOut(motion.spec(GlassMotionSpecs.FastExitFloat)),
+                        ) {
+                            GlassShimmerBox(
+                                modifier = Modifier.fillMaxSize(),
+                                shape = RoundedCornerShape(0.dp),
+                            )
+                        }
+                        Box(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .background(
+                                    Brush.horizontalGradient(
+                                        colors = listOf(
+                                            Color.Transparent,
+                                            gradientBaseColor.copy(alpha = 0.88f)
+                                        )
+                                    )
+                                )
+                        )
+                    }
+                    Box(
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxHeight()
+                            .background(gradientBaseColor.copy(alpha = 0.88f))
+                    ) {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .padding(horizontal = 12.dp, vertical = 10.dp),
+                            verticalArrangement = Arrangement.Center
+                        ) {
+                            val variableTextStyle = remember(album.id, album.title) {
+                                GenreTypography.getGenreStyle(album.id.toString(), album.title)
+                            }
+                            Text(
+                                text = album.title,
+                                style = variableTextStyle.copy(fontSize = 20.sp),
+                                color = GlassTokens.TextPrimary,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            Spacer(modifier = Modifier.height(2.dp))
+                            Text(
+                                text = album.artist,
+                                style = GlassTypography.cardSubtitle,
+                                color = GlassTokens.TextSecondary,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            if (album.songCount > 0) {
+                                Text(
+                                    text = formatSongCount(album.songCount),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = GlassTokens.TextMuted,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                        }
+                    }
+                }
+                androidx.compose.animation.AnimatedVisibility(
+                    visible = isSelectionMode && isSelected,
                     modifier = Modifier
-                        .aspectRatio(1f)
-                        .fillMaxHeight()
-                )
-                Column(
-                    modifier = Modifier
-                        .weight(1f)
-                        .padding(12.dp),
-                    verticalArrangement = Arrangement.Center
+                        .align(Alignment.TopEnd)
+                        .padding(8.dp),
+                    enter = fadeIn(motion.spec(GlassMotionSpecs.VeryFastFloat)) +
+                        scaleIn(initialScale = 0.8f, animationSpec = motion.spec(GlassMotionSprings.snappy())),
+                    exit = fadeOut(motion.spec(GlassMotionSpecs.FastExitFloat)) +
+                        scaleOut(targetScale = 0.8f, animationSpec = motion.spec(GlassMotionSpecs.FastExitFloat)),
                 ) {
-                    ShimmerBox(
+                    Box(
                         modifier = Modifier
-                            .fillMaxWidth(0.6f)
-                            .height(16.dp)
-                            .clip(RoundedCornerShape(4.dp))
-                    )
-                    Spacer(modifier = Modifier.height(8.dp))
-                    ShimmerBox(
-                        modifier = Modifier
-                            .fillMaxWidth(0.4f)
-                            .height(14.dp)
-                            .clip(RoundedCornerShape(4.dp))
-                    )
+                            .size(24.dp)
+                            .background(
+                                color = GlassTokens.VioletPrimary,
+                                shape = CircleShape
+                            ),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(
+                            text = selectionIndex?.toString() ?: "✓",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = GlassTokens.TextOnAccent,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
                 }
             }
         }
@@ -717,76 +994,50 @@ fun PlaylistItem(
     onLongPress: () -> Unit = {},
     onPlaylistSelectionToggle: () -> Unit = {}
 ) {
+    val motion = LocalGlassMotion.current
     val selectionScale by animateFloatAsState(
         targetValue = if (isSelected) 0.98f else 1f,
-        animationSpec = spring(
-            dampingRatio = Spring.DampingRatioMediumBouncy,
-            stiffness = Spring.StiffnessLow
-        ),
+        animationSpec = motion.spec(GlassMotionSprings.snappy()),
         label = "playlistSelectionScaleAnimation"
     )
 
-    val selectionBorderWidth by animateDpAsState(
-        targetValue = if (isSelected) 2.5.dp else 0.dp,
-        animationSpec = tween(durationMillis = 250),
-        label = "playlistSelectionBorderAnimation"
-    )
-
-    val containerColor by animateColorAsState(
-        targetValue = when {
-            isAddingToPlaylist -> MaterialTheme.colorScheme.surfaceContainerHigh
-            isSelected -> MaterialTheme.colorScheme.secondaryContainer
-            else -> MaterialTheme.colorScheme.surfaceContainerLow
-        },
-        animationSpec = tween(durationMillis = 300),
-        label = "playlistContainerColorAnimation"
-    )
-
-    val selectionBorderColor by animateColorAsState(
-        targetValue = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.primary.copy(alpha = 0f),
-        animationSpec = tween(durationMillis = 250),
-        label = "playlistBorderColorAnimation"
-    )
-
     val compact = LocalCompactLists.current
-    Card(
+    val crossfadeMillis = motion.duration(GlassMotionDurations.Standard)
+    val tier = when {
+        isAddingToPlaylist -> GlassTier.Elevated
+        isSelected -> GlassTier.Accent
+        else -> GlassTier.Subtle
+    }
+    val artShape = if (compact) GlassShapes.xs else GlassShapes.sm
+
+    GlassCard(
+        onClick = {
+            if (isSelectionMode) {
+                onPlaylistSelectionToggle()
+            } else {
+                onClick()
+            }
+        },
+        onLongClick = onLongPress,
         modifier = Modifier
             .fillMaxWidth()
-            .scale(selectionScale)
-            .then(
-                if (isSelected && !isAddingToPlaylist) {
-                    Modifier.border(
-                        width = selectionBorderWidth,
-                        color = selectionBorderColor,
-                        shape = RoundedCornerShape(12.dp)
-                    )
-                } else {
-                    Modifier
-                }
-            )
-            .combinedClickable(
-                onClick = {
-                    if (isSelectionMode) {
-                        onPlaylistSelectionToggle()
-                    } else {
-                        onClick()
-                    }
-                },
-                onLongClick = {
-                    onLongPress()
-                }
-            ),
-        colors = CardDefaults.cardColors(containerColor = containerColor)
+            .scale(selectionScale),
+        shape = GlassShapes.md,
+        tier = tier,
+        borderWidth = if (isSelected && !isAddingToPlaylist) 1.5.dp else 1.dp,
+        borderBrush = if (isSelected && !isAddingToPlaylist) GlassTokens.VioletBorderBrush else GlassTokens.SubtleBorderBrush,
     ) {
         Row(
-            modifier = Modifier.padding(if (compact) 7.dp else 12.dp),
+            modifier = Modifier.padding(if (compact) 8.dp else 12.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             SmartImage(
                 model = playlist.coverImageUri,
                 contentDescription = null,
-                shape = RoundedCornerShape(if (compact) 10.dp else 16.dp),
-                modifier = Modifier.size(if (compact) 42.dp else 64.dp),
+                shape = artShape,
+                modifier = Modifier
+                    .size(if (compact) 42.dp else 62.dp)
+                    .border(0.75.dp, GlassTokens.SubtleBorderBrush, artShape),
                 contentScale = ContentScale.Crop
             )
 
@@ -799,8 +1050,8 @@ fun PlaylistItem(
                 ) {
                     Text(
                         text = playlist.name,
-                        style = (if (compact) MaterialTheme.typography.titleSmall else MaterialTheme.typography.titleMedium).copy(fontFamily = GoogleSansRounded),
-                        fontWeight = FontWeight.Bold,
+                        style = (if (compact) GlassTypography.cardTitle.copy(fontSize = 14.sp) else GlassTypography.cardTitle),
+                        color = GlassTokens.TextPrimary,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.weight(1f, fill = false)
@@ -808,44 +1059,52 @@ fun PlaylistItem(
                     if (playlist.id.startsWith("local:")) LocalBadge(Modifier.padding(start = 8.dp))
                     if (playlist.id.startsWith("ytm:playlist:")) SourceBadge(fr.spotifeur.data.MusicSource.YouTubeMusic, Modifier.padding(start = 8.dp))
                 }
+                Spacer(modifier = Modifier.height(2.dp))
                 Text(
-                    text = playlist.description.ifBlank { "Playlist" },
+                    text = playlist.description.ifBlank { stringResource(R.string.search_history_kind_playlist) },
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                    style = GlassTypography.cardSubtitle,
+                    color = GlassTokens.TextSecondary
                 )
             }
 
-            if (isSelected && isSelectionMode) {
-                Spacer(modifier = Modifier.width(10.dp))
-                Box(
-                    modifier = Modifier
-                        .size(26.dp)
-                        .background(
-                            color = MaterialTheme.colorScheme.primary,
-                            shape = CircleShape
-                        ),
-                    contentAlignment = Alignment.Center
-                ) {
-                    if (selectionIndex >= 0) {
-                        Text(
-                            text = (selectionIndex + 1).toString(),
-                            style = MaterialTheme.typography.labelMedium,
-                            fontWeight = FontWeight.Bold,
-                            color = MaterialTheme.colorScheme.onPrimary
-                        )
-                    } else {
-                        Icon(
-                            imageVector = Icons.Rounded.CheckCircle,
-                            contentDescription = stringResource(R.string.common_selected),
-                            tint = MaterialTheme.colorScheme.onPrimary,
-                            modifier = Modifier.size(16.dp)
-                        )
+            androidx.compose.animation.AnimatedVisibility(
+                visible = isSelected && isSelectionMode,
+                enter = fadeIn(motion.spec(GlassMotionSpecs.VeryFastFloat)) +
+                    scaleIn(initialScale = 0.8f, animationSpec = motion.spec(GlassMotionSprings.snappy())),
+                exit = fadeOut(motion.spec(GlassMotionSpecs.FastExitFloat)) +
+                    scaleOut(targetScale = 0.8f, animationSpec = motion.spec(GlassMotionSpecs.FastExitFloat)),
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Spacer(modifier = Modifier.width(10.dp))
+                    Box(
+                        modifier = Modifier
+                            .size(26.dp)
+                            .background(
+                                color = GlassTokens.VioletPrimary,
+                                shape = CircleShape
+                            ),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        if (selectionIndex >= 0) {
+                            Text(
+                                text = (selectionIndex + 1).toString(),
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = FontWeight.Bold,
+                                color = GlassTokens.TextOnAccent
+                            )
+                        } else {
+                            Icon(
+                                imageVector = Icons.Rounded.CheckCircle,
+                                contentDescription = stringResource(R.string.common_selected),
+                                tint = GlassTokens.TextOnAccent,
+                                modifier = Modifier.size(16.dp)
+                            )
+                        }
                     }
                 }
             }
-
         }
     }
 }

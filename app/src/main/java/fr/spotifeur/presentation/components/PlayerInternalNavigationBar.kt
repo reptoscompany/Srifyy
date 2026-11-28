@@ -3,18 +3,27 @@ package fr.spotifeur.presentation.components
 import fr.spotifeur.presentation.navigation.navigateToTopLevelSafely
 
 import android.os.SystemClock
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Icon
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -22,18 +31,29 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.layout.LayoutCoordinates
+import androidx.compose.ui.layout.onPlaced
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.navigation.NavHostController
 import fr.spotifeur.BottomNavItem
 import fr.spotifeur.data.preferences.NavBarStyle
 import fr.spotifeur.presentation.components.scoped.CustomNavigationBarItem
 import fr.spotifeur.presentation.navigation.Screen
+import fr.spotifeur.ui.glass.GlassMotionSprings
+import fr.spotifeur.ui.glass.GlassTier
+import fr.spotifeur.ui.glass.GlassTokens
+import fr.spotifeur.ui.glass.LocalGlassMotion
+import fr.spotifeur.ui.glass.rememberGlassBlurEnabled
 import kotlinx.collections.immutable.ImmutableList
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlin.math.roundToInt
 
 internal val NavBarContentHeight = 90.dp // Altura del contenido de la barra de navegación
 internal val NavBarCompactContentHeight = 64.dp
@@ -118,18 +138,55 @@ private fun PlayerInternalNavigationItemsRow(
             .padding(start = 10.dp, end = 10.dp, bottom = innerRowPadding)
             .fillMaxWidth()
     }
-    Row(
-        modifier = rowModifier,
-        horizontalArrangement = Arrangement.SpaceAround,
-        verticalAlignment = Alignment.CenterVertically
+    val motion = LocalGlassMotion.current
+    val blurEnabled = rememberGlassBlurEnabled()
+    val selectedIconTint = GlassTokens.VioletHighlight
+    val selectedTextTint = GlassTokens.TextPrimary
+    val unselectedTint = GlassTokens.TextSecondary.copy(alpha = 0.80f)
+    val indicatorColorFromTheme = GlassTokens.fillFor(GlassTier.Accent, blurEnabled)
+    val selectedIndex = remember(navItems, currentRoute) {
+        navItems.indexOfFirst { currentRoute != null && it.screen.route == currentRoute }
+    }
+    var containerCoords by remember { mutableStateOf<LayoutCoordinates?>(null) }
+    var indicatorTopPx by remember { mutableIntStateOf(0) }
+
+    BoxWithConstraints(
+        modifier = rowModifier.onPlaced { containerCoords = it },
     ) {
-        val scope = rememberCoroutineScope()
-        var lastSearchTapTimestamp by remember { mutableStateOf(0L) }
-        navItems.forEach { item ->
+        val slotWidth = maxWidth / navItems.size.coerceAtLeast(1)
+        val pillWidth = 64.dp.coerceAtMost((slotWidth - 8.dp).coerceAtLeast(36.dp))
+        val targetOffsetX = if (selectedIndex >= 0) {
+            slotWidth * selectedIndex + (slotWidth - pillWidth) / 2
+        } else {
+            0.dp
+        }
+        val indicatorOffsetX by animateDpAsState(
+            targetValue = targetOffsetX,
+            animationSpec = motion.spec(GlassMotionSprings.standard()),
+            label = "NavBarIndicatorX",
+        )
+
+        if (selectedIndex >= 0) {
+            Box(
+                modifier = Modifier
+                    .offset { IntOffset(indicatorOffsetX.roundToPx(), indicatorTopPx) }
+                    .size(width = pillWidth, height = 32.dp)
+                    .clip(CircleShape)
+                    .background(indicatorColorFromTheme)
+                    .background(GlassTokens.SpecularSheenBrush)
+                    .border(0.85.dp, GlassTokens.VioletBorderBrush, CircleShape)
+            )
+        }
+
+        Row(
+            modifier = Modifier.fillMaxSize(),
+            horizontalArrangement = Arrangement.SpaceAround,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            val scope = rememberCoroutineScope()
+            var lastSearchTapTimestamp by remember { mutableStateOf(0L) }
+            navItems.forEachIndexed { index, item ->
             val isSelected = currentRoute != null && currentRoute == item.screen.route
-            val selectedColor = MaterialTheme.colorScheme.primary
-            val unselectedColor = MaterialTheme.colorScheme.onSurfaceVariant
-            val indicatorColorFromTheme = MaterialTheme.colorScheme.secondaryContainer
 
             val iconPainterResId = if (isSelected && item.selectedIconResId != null && item.selectedIconResId != 0) {
                 item.selectedIconResId
@@ -202,6 +259,17 @@ private fun PlayerInternalNavigationItemsRow(
                     }
                 }
             }
+            val slotCallback: ((LayoutCoordinates) -> Unit)? = if (index == 0) {
+                { iconCoords ->
+                    val root = containerCoords
+                    if (root != null && root.isAttached && iconCoords.isAttached) {
+                        val y = root.localPositionOf(iconCoords, Offset.Zero).y.roundToInt()
+                        if (y != indicatorTopPx) indicatorTopPx = y
+                    }
+                }
+            } else {
+                null
+            }
             CustomNavigationBarItem(
                 modifier = Modifier.weight(1f),
                 selected = isSelected,
@@ -213,13 +281,16 @@ private fun PlayerInternalNavigationItemsRow(
                 label = labelLambda,
                 contentDescription = localizedLabel,
                 alwaysShowLabel = true,
-                selectedIconColor = selectedColor,
-                unselectedIconColor = unselectedColor,
-                selectedTextColor = selectedColor,
-                unselectedTextColor = unselectedColor,
-                indicatorColor = indicatorColorFromTheme
+                selectedIconColor = selectedIconTint,
+                unselectedIconColor = unselectedTint,
+                selectedTextColor = selectedTextTint,
+                unselectedTextColor = unselectedTint,
+                indicatorColor = indicatorColorFromTheme,
+                showIndicator = false,
+                onIndicatorSlotPlaced = slotCallback,
             )
         }
+    }
     }
 }
 

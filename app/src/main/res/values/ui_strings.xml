@@ -25,7 +25,7 @@
     <string name="cast_local_playback">Local playback</string>
     <string name="cast_nearby_devices">Nearby devices</string>
     <string name="cast_paused">Paused</string>
-    <string name="cast_perm_body">Allow Spotifeur to see your nearby devices and current Wi‑Fi so we can keep your cast, Bluetooth audio, and speakers in sync.</string>
+    <string name="cast_perm_body">Allow SRIFYY to see your nearby devices and current Wi‑Fi so we can keep your cast, Bluetooth audio, and speakers in sync.</string>
     <string name="cast_perm_footer">We only use these permissions for device interconnectivity — casting, controlling nearby speakers, and keeping audio in sync.</string>
     <string name="cast_perm_location_desc">Android requires Location to share the Wi‑Fi network (SSID) you\'re on so we can find compatible cast devices.</string>
     <string name="cast_perm_location_title">Location for Wi‑Fi</string>
@@ -213,7 +213,12 @@
     <string name="nav_bar_search">Search</string>
     <string name="player_cd_cast">Cast</string>
     <string name="player_cd_collapse">Collapse player</string>
+    <string name="player_cd_next">Next</string>
     <string name="player_cd_open_queue">Open Queue</string>
+    <string name="player_cd_pause">Pause</string>
+    <string name="player_cd_previous">Previous</string>
+    <string name="player_cd_show_controls">Show controls</string>
+    <string name="player_loading_audio">Loading audio…</string>
     <string name="player_now_playing">Now Playing</string>
     <string name="playlist_dismissed_message">Playlist dismissed</string>
     <string name="playlist_empty_title">This playlist is empty.</string>

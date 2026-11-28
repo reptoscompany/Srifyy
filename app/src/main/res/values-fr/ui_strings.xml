@@ -25,7 +25,7 @@
     <string name="cast_local_playback">Lecture locale</string>
     <string name="cast_nearby_devices">Appareils proches</string>
     <string name="cast_paused">En pause</string>
-    <string name="cast_perm_body">Autorisez Spotifeur à voir vos appareils proches et votre Wi-Fi actuel pour synchroniser votre diffusion, audio Bluetooth et haut-parleurs.</string>
+    <string name="cast_perm_body">Autorisez SRIFYY à voir vos appareils proches et votre Wi-Fi actuel pour synchroniser votre diffusion, audio Bluetooth et haut-parleurs.</string>
     <string name="cast_perm_footer">Nous utilisons ces autorisations uniquement pour l\'interconnexion des appareils — diffusion, contrôle des haut-parleurs proches et synchronisation audio.</string>
     <string name="cast_perm_location_desc">Android nécessite la localisation pour partager le réseau Wi-Fi (SSID) auquel vous êtes connecté afin que nous puissions trouver des appareils de diffusion compatibles.</string>
     <string name="cast_perm_location_title">Localisation pour le Wi-Fi</string>
@@ -213,7 +213,12 @@
     <string name="nav_bar_search">Recherche</string>
     <string name="player_cd_cast">Diffuser</string>
     <string name="player_cd_collapse">Réduire le lecteur</string>
+    <string name="player_cd_next">Suivant</string>
     <string name="player_cd_open_queue">Ouvrir la file d\'attente</string>
+    <string name="player_cd_pause">Pause</string>
+    <string name="player_cd_previous">Précédent</string>
+    <string name="player_cd_show_controls">Afficher les contrôles</string>
+    <string name="player_loading_audio">Chargement de l\'audio…</string>
     <string name="player_now_playing">En cours de lecture</string>
     <string name="playlist_dismissed_message">Playlist ignorée</string>
     <string name="playlist_empty_title">Cette liste de lecture est vide.</string>

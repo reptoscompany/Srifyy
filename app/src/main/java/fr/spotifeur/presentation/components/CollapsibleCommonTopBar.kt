@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
@@ -24,6 +25,9 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
+import fr.spotifeur.ui.glass.GlassCircleIconButton
+import fr.spotifeur.ui.glass.GlassTier
+import fr.spotifeur.ui.glass.GlassTokens
 import fr.spotifeur.ui.theme.SpotifeurStatusBarStyle
 import androidx.compose.ui.res.stringResource
 import fr.spotifeur.R
@@ -56,24 +60,36 @@ fun CollapsibleCommonTopBar(
     titleWidthCompressionThreshold: Dp? = null,
     titleMinWidthAxis: Float = 78f,
     syncStatusBarWithContainer: Boolean = true,
+    useGlass: Boolean = false,
     supportingContent: (@Composable () -> Unit)? = null,
     actions: @Composable RowScope.() -> Unit = {}
 ) {
-    // Logic from GenreDetailScreen:
-    // solidAlpha goes from 0 to 1 as collapseFraction goes from 0 to 0.5 (approx).
-    // Actually GenreDetailScreen uses: (collapseFraction * 2f).coerceIn(0f, 1f)
     val solidAlpha = (collapseFraction * 2f).coerceIn(0f, 1f)
-    
-    val backgroundColor = containerColor ?: MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = solidAlpha)
-    val statusBarFallbackColor = backgroundColor.compositeOver(MaterialTheme.colorScheme.surface)
+    val backgroundColor = when {
+        containerColor != null -> containerColor
+        useGlass -> GlassTokens.CanvasObsidian.copy(alpha = solidAlpha * 0.90f)
+        else -> MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = solidAlpha)
+    }
+    val statusBarFallbackColor = backgroundColor.compositeOver(
+        if (useGlass) GlassTokens.CanvasObsidian else MaterialTheme.colorScheme.surface
+    )
 
     if (syncStatusBarWithContainer) {
-        SpotifeurStatusBarStyle(color = statusBarFallbackColor)
+        if (useGlass) {
+            SpotifeurStatusBarStyle(
+                color = Color.Transparent,
+                useDarkIcons = false,
+                navigationColor = Color.Transparent,
+                useDarkNavigationIcons = false,
+            )
+        } else {
+            SpotifeurStatusBarStyle(color = statusBarFallbackColor)
+        }
     }
-    // We can also fade the content color if we want, but usually onSurface is fine.
-    // GenreDetail interpolates content color, but for standard screens onSurface is usually correct for both states 
-    // (transparent surface vs surfaceContainer).
-    
+
+    val resolvedContentColor = if (useGlass) GlassTokens.TextPrimary else contentColor
+    val resolvedSubtitleColor = if (useGlass) GlassTokens.TextSecondary else subtitleColor
+
     Box(
         modifier = modifier
             .fillMaxWidth()
@@ -102,8 +118,8 @@ fun CollapsibleCommonTopBar(
                 maxLines = maxLines,
                 collapsedSubtitleMaxLines = collapsedSubtitleMaxLines,
                 expandedSubtitleMaxLines = expandedSubtitleMaxLines,
-                contentColor = contentColor,
-                subtitleColor = subtitleColor,
+                contentColor = resolvedContentColor,
+                subtitleColor = resolvedSubtitleColor,
                 fadeSubtitleOnCollapse = fadeSubtitleOnCollapse,
                 enableCollapsedTitleWidthCompression = enableCollapsedTitleWidthCompression,
                 enableExpandedTitleWidthCompression = enableExpandedTitleWidthCompression,
@@ -112,21 +128,42 @@ fun CollapsibleCommonTopBar(
                 supportingContent = supportingContent
             )
 
-            FilledIconButton(
-                modifier = Modifier
-                    .align(Alignment.TopStart)
-                    .padding(start = 12.dp, top = 4.dp)
-                    .zIndex(1f),
-                onClick = onBackClick,
-                colors = IconButtonDefaults.filledIconButtonColors(
-                    containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
-                    contentColor = MaterialTheme.colorScheme.onSurface 
-                )
-            ) {
-                Icon(
-                    imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
-                    contentDescription = stringResource(R.string.common_back)
-                )
+            if (useGlass) {
+                GlassCircleIconButton(
+                    modifier = Modifier
+                        .align(Alignment.TopStart)
+                        .padding(start = 12.dp, top = 4.dp)
+                        .zIndex(1f),
+                    onClick = onBackClick,
+                    contentDescription = stringResource(R.string.common_back),
+                    size = 40.dp,
+                    tier = GlassTier.Subtle,
+                    borderBrush = GlassTokens.SpecularBorderBrush,
+                    contentColor = GlassTokens.TextPrimary,
+                ) {
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
+                        contentDescription = null,
+                        modifier = Modifier.size(20.dp),
+                    )
+                }
+            } else {
+                FilledIconButton(
+                    modifier = Modifier
+                        .align(Alignment.TopStart)
+                        .padding(start = 12.dp, top = 4.dp)
+                        .zIndex(1f),
+                    onClick = onBackClick,
+                    colors = IconButtonDefaults.filledIconButtonColors(
+                        containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+                        contentColor = MaterialTheme.colorScheme.onSurface
+                    )
+                ) {
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
+                        contentDescription = stringResource(R.string.common_back)
+                    )
+                }
             }
 
             // Actions (e.g. Equalizer toggle)

@@ -25,6 +25,9 @@ import coil.request.ImageRequest
 import fr.spotifeur.R
 import fr.spotifeur.data.model.Song
 import fr.spotifeur.data.preferences.CollagePattern
+import fr.spotifeur.ui.glass.GlassMotionDurations
+import fr.spotifeur.ui.glass.LocalGlassMotion
+import fr.spotifeur.ui.glass.glassPressScale
 import kotlinx.collections.immutable.ImmutableList
 import kotlinx.collections.immutable.toImmutableList
 import kotlinx.coroutines.Dispatchers
@@ -50,17 +53,19 @@ fun AlbumArtCollage(
     onSongClick: (Song) -> Unit,
 ) {
     val context = LocalContext.current
+    val motion = LocalGlassMotion.current
+    val crossfadeMillis = motion.duration(GlassMotionDurations.Standard)
     val songsToShow = remember(songs) {
         (songs.take(6) + List(6 - songs.size.coerceAtMost(6)) { null }).toImmutableList()
     }
 
-    val requests = remember(songsToShow) {
+    val requests = remember(songsToShow, crossfadeMillis) {
         songsToShow.map { song ->
             song?.albumArtUriString?.let {
                 ImageRequest.Builder(context)
                     .data(it)
                     .dispatcher(Dispatchers.IO)
-                    .crossfade(true)
+                    .crossfade(crossfadeMillis)
                     //.placeholder(R.drawable.ic_music_placeholder)
                     .error(R.drawable.ic_music_placeholder)
                     .build()
@@ -89,17 +94,20 @@ fun AlbumArtCollage(
                 Box(Modifier.fillMaxWidth().height(boxMaxHeight * 0.6f)) {
                     topConfigs.forEachIndexed { idx, cfg ->
                         songsToShow.getOrNull(idx)?.let { song ->
+                            val interaction = remember { MutableInteractionSource() }
                             SmartImage(
                                 model = requests[idx],
                                 contentDescription = null,
                                 contentScale = ContentScale.Crop,
+                                crossfadeDurationMillis = crossfadeMillis,
                                 modifier = Modifier
                                     .size(cfg.width, cfg.height)
                                     .align(cfg.align)
                                     .offset(cfg.offsetX, cfg.offsetY)
+                                    .glassPressScale(interaction)
                                     .graphicsLayer { rotationZ = cfg.rot }
                                     .clickable(
-                                        interactionSource = remember { MutableInteractionSource() },
+                                        interactionSource = interaction,
                                         indication = null
                                     ) { onSongClick(song) }
                                     .background(shape = cfg.shape, color = MaterialTheme.colorScheme.surfaceContainerHigh)
@@ -111,17 +119,20 @@ fun AlbumArtCollage(
                 Box(Modifier.fillMaxWidth().height(boxMaxHeight * 0.4f)) {
                     bottomConfigs.forEachIndexed { j, cfg ->
                         songsToShow.getOrNull(j + 3)?.let { song ->
+                            val interaction = remember { MutableInteractionSource() }
                             SmartImage(
                                 model = requests[j + 3],
                                 contentDescription = null,
                                 contentScale = ContentScale.Crop,
+                                crossfadeDurationMillis = crossfadeMillis,
                                 modifier = Modifier
                                     .size(cfg.width, cfg.height)
                                     .align(cfg.align)
                                     .offset(cfg.offsetX, cfg.offsetY)
+                                    .glassPressScale(interaction)
                                     .graphicsLayer { rotationZ = cfg.rot }
                                     .clickable(
-                                        interactionSource = remember { MutableInteractionSource() },
+                                        interactionSource = interaction,
                                         indication = null
                                     ) { onSongClick(song) }
                                     .clip(cfg.shape)

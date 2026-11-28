@@ -1,8 +1,6 @@
 package fr.spotifeur.presentation.components
 
-import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
@@ -49,6 +47,8 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.max
 import androidx.compose.ui.unit.times
+import fr.spotifeur.ui.glass.GlassMotionSpecs
+import fr.spotifeur.ui.glass.LocalGlassMotion
 import kotlinx.coroutines.isActive
 import kotlin.math.abs
 import kotlin.math.roundToInt
@@ -111,6 +111,7 @@ fun WavySliderExpressive(
             valueRange.start + semanticNormalizedValueState.value * (valueRange.endInclusive - valueRange.start)
         }
     }
+    val motion = LocalGlassMotion.current
     val latestOnValueChange by rememberUpdatedState(onValueChange)
     val latestOnValueChangeFinished by rememberUpdatedState(onValueChangeFinished)
     val latestOnValueCommit by rememberUpdatedState(onValueCommit)
@@ -119,12 +120,12 @@ fun WavySliderExpressive(
 
     val thumbInteractionFraction by animateFloatAsState(
         targetValue = if (isInteracting) 1f else 0f,
-        animationSpec = tween(250, easing = FastOutSlowInEasing),
+        animationSpec = motion.spec(GlassMotionSpecs.StandardFloat),
         label = "ThumbInteractionAnim"
     )
     val animatedAmplitude by animateFloatAsState(
-        targetValue = if (enabled && isPlaying && !isInteracting) 1f else 0f,
-        animationSpec = ProgressIndicatorDefaults.ProgressAnimationSpec,
+        targetValue = if (enabled && isPlaying && !isInteracting && !motion.reducedMotion) 1f else 0f,
+        animationSpec = motion.spec(GlassMotionSpecs.FastFloat),
         label = "amplitude"
     )
 

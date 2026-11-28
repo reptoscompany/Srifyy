@@ -278,6 +278,13 @@ class PlayerViewModel(val model: SpotifeurModel, private val scope: CoroutineSco
     init {
         register(likedSongs)
         DownloadCenter.start(context)
+        scope.launch {
+            model.player.restoredQueueName.collect { restored ->
+                if (restored.isNotBlank() && mutableQueueName.value.isBlank()) {
+                    mutableQueueName.value = restored
+                }
+            }
+        }
         uiPrefs.getString(KEY_QUALITY, null)?.let { saved ->
             runCatching { val json = org.json.JSONObject(saved); json.keys().forEach { measuredQuality[it] = json.getString(it) } }
         }
@@ -362,6 +369,7 @@ class PlayerViewModel(val model: SpotifeurModel, private val scope: CoroutineSco
     fun playSongs(songsToPlay: List<Song>, startSong: Song, queueName: String = "") {
         val index = songsToPlay.indexOfFirst { it.id == startSong.id }.coerceAtLeast(0)
         mutableQueueName.value = queueName
+        model.player.setQueueName(queueName)
         model.play(songsToPlay.map(Song::toMusic), index)
     }
 
@@ -381,6 +389,7 @@ class PlayerViewModel(val model: SpotifeurModel, private val scope: CoroutineSco
             return
         }
         mutableQueueName.value = queueName
+        model.player.setQueueName(queueName)
         model.play(contextSongs.map(Song::toMusic), displayIndex.coerceAtLeast(0))
     }
 

@@ -103,6 +103,16 @@ import fr.spotifeur.presentation.components.CollapsibleCommonTopBar
 import fr.spotifeur.presentation.components.ExpressiveTopBarContent
 import fr.spotifeur.presentation.viewmodel.EqualizerViewModel
 import fr.spotifeur.presentation.viewmodel.PlayerViewModel
+import fr.spotifeur.ui.glass.GlassBackdrop
+import fr.spotifeur.ui.glass.GlassCircleIconButton
+import fr.spotifeur.ui.glass.GlassMotionSpecs
+import fr.spotifeur.ui.glass.GlassMotionSprings
+import fr.spotifeur.ui.glass.GlassShapes
+import fr.spotifeur.ui.glass.GlassSurface
+import fr.spotifeur.ui.glass.GlassTier
+import fr.spotifeur.ui.glass.GlassTokens
+import fr.spotifeur.ui.glass.GlassTypography
+import fr.spotifeur.ui.glass.LocalGlassMotion
 import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
 import androidx.compose.animation.animateColorAsState
@@ -209,19 +219,19 @@ fun EqualizerScreen(
     )
     
     // Transition animations
-    val transitionState = remember { MutableTransitionState(false) }
-    LaunchedEffect(true) { transitionState.targetState = true }
+    val motion = LocalGlassMotion.current
+    val transitionState = remember { MutableTransitionState(motion.reducedMotion).apply { targetState = true } }
     
     val transition = rememberTransition(transitionState, label = "EqualizerAppearTransition")
     
     val contentAlpha by transition.animateFloat(
         label = "ContentAlpha",
-        transitionSpec = { tween(durationMillis = 500) }
+        transitionSpec = { motion.spec(GlassMotionSpecs.SmoothFloat) }
     ) { if (it) 1f else 0f }
     
     val contentOffset by transition.animateDp(
         label = "ContentOffset",
-        transitionSpec = { tween(durationMillis = 400, easing = FastOutSlowInEasing) }
+        transitionSpec = { motion.spec(GlassMotionSpecs.SmoothDp) }
     ) { if (it) 0.dp else 40.dp }
     
     val density = LocalDensity.current
@@ -275,165 +285,164 @@ fun EqualizerScreen(
             
             if (topBarHeight.value != targetValue) {
                 coroutineScope.launch {
-                    topBarHeight.animateTo(targetValue, spring(stiffness = Spring.StiffnessMedium))
+                    topBarHeight.animateTo(targetValue, motion.spec(GlassMotionSprings.standard()))
                 }
             }
         }
     }
     
-    Box(
-        modifier = Modifier
-            .nestedScroll(nestedScrollConnection)
-            .fillMaxSize()
-            .graphicsLayer {
-                alpha = contentAlpha
-                translationY = contentOffset.toPx()
-            }
-    ) {
-        val currentTopBarHeightDp = with(density) { topBarHeight.value.toDp() }
-        
-        LazyColumn(
-            state = lazyListState,
-            contentPadding = PaddingValues(
-                top = currentTopBarHeightDp + 8.dp,
-                bottom = MiniPlayerHeight + WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding() + 20.dp
-            ),
-            modifier = Modifier.fillMaxSize(),
-            verticalArrangement = Arrangement.spacedBy(6.dp)
+    GlassBackdrop(modifier = Modifier.fillMaxSize()) {
+        Box(
+            modifier = Modifier
+                .nestedScroll(nestedScrollConnection)
+                .fillMaxSize()
+                .graphicsLayer {
+                    alpha = contentAlpha
+                    translationY = contentOffset.toPx()
+                }
         ) {
-            // Preset Tabs
-            item(key = "preset_tabs") {
-                val visiblePresets = remember(uiState.accessiblePresets) {
-                    val defaultPresets = uiState.accessiblePresets.filter { !it.isCustom }
-                    defaultPresets + EqualizerPreset.custom(List(10) { 0 }) // Always show "Custom" tab at end
-                }
-                
-                PresetTabsRow(
-                    presets = visiblePresets,
-                    selectedPreset = uiState.currentPreset,
-                    onPresetSelected = {
-                        equalizerViewModel.selectPreset(it) 
-                    },
-                    onEditClick = { showReorderSheet = true }
-                )
-            }
-            
-            // Band Sliders
-            item(key = "band_sliders") {
-                BandSlidersSection(
-                    bandLevels = uiState.bandLevels,
-                    isEnabled = uiState.isEnabled,
-                    currentPreset = uiState.currentPreset,
-                    editingPresetName = uiState.editingPresetName,
-                    onBandLevelChanged = { bandId, level ->
-                        equalizerViewModel.setBandLevel(bandId, level)
-                    },
-                    viewMode = uiState.viewMode,
-                    onSaveClick = { showSaveDialog = true },
-                    onUpdateClick = {
-                        uiState.editingPresetName?.let { equalizerViewModel.updateCustomPresetBands(it) }
-                    },
-                    onPresetsListClick = { showCustomPresetsSheet = true },
-                    onUnpinClick = { }
-                )
-            }
-            
-            // Effect Controls
-            item(key = "effect_controls") {
-                EffectControlsSection(
-                    bassBoostEnabled = uiState.bassBoostEnabled,
-                    bassBoostStrength = uiState.bassBoostStrength, // Now Float
-                    virtualizerEnabled = uiState.virtualizerEnabled,
-                    virtualizerStrength = uiState.virtualizerStrength, // Now Float
-                    loudnessEnabled = uiState.loudnessEnhancerEnabled,
-                    loudnessStrength = uiState.loudnessEnhancerStrength, // Now Float
-                    isBassBoostSupported = uiState.isBassBoostSupported,
-                    isVirtualizerSupported = uiState.isVirtualizerSupported,
-                    isLoudnessEnhancerSupported = uiState.isLoudnessEnhancerSupported,
-                    isBassBoostDismissed = uiState.isBassBoostDismissed,
-                    isVirtualizerDismissed = uiState.isVirtualizerDismissed,
-                    isLoudnessDismissed = uiState.isLoudnessDismissed,
-                    onBassBoostEnabledChange = { equalizerViewModel.setBassBoostEnabled(it) },
-                    onBassBoostStrengthChange = { equalizerViewModel.setBassBoostStrength(it.roundToInt()) },
-                    onVirtualizerEnabledChange = { equalizerViewModel.setVirtualizerEnabled(it) },
-                    onVirtualizerStrengthChange = { equalizerViewModel.setVirtualizerStrength(it.roundToInt()) },
-                    onLoudnessEnabledChange = { equalizerViewModel.setLoudnessEnhancerEnabled(it) },
-                    onLoudnessStrengthChange = { equalizerViewModel.setLoudnessEnhancerStrength(it.roundToInt()) },
-                    onDismissBassBoost = { equalizerViewModel.setBassBoostDismissed(true) },
-                    onDismissVirtualizer = { equalizerViewModel.setVirtualizerDismissed(true) },
-                    onDismissLoudness = { equalizerViewModel.setLoudnessDismissed(true) }
-                )
-            }
-            
-            // Volume Control
-            item(key = "volume_control") {
-                val volume by equalizerViewModel.systemVolume.collectAsStateWithLifecycle()
-                VolumeControlCard(
-                    volume = volume,
-                    onVolumeChange = { equalizerViewModel.setSystemVolume(it) }
-                )
-            }
-        }
-        
-        CollapsibleCommonTopBar(
-            title = stringResource(R.string.settings_category_equalizer_title),
-            collapseFraction = collapseFraction,
-            headerHeight = currentTopBarHeightDp,
-            onBackClick = { navController.popBackStack() },
-            expandedTitleStartPadding = 20.dp,
-            collapsedTitleStartPadding = 72.dp,
-            actions = {
-                // View Mode Toggle
-                FilledIconButton(
-                    onClick = { equalizerViewModel.cycleViewMode() },
-                    colors = IconButtonDefaults.filledIconButtonColors(
-                        containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
-                        contentColor = MaterialTheme.colorScheme.onSurface
-                    )
-                ) {
-                    Icon(
-                        imageVector = when(uiState.viewMode) {
-                            EqualizerViewMode.SLIDERS -> Icons.Rounded.GraphicEq
-                            EqualizerViewMode.GRAPH -> Icons.AutoMirrored.Rounded.ShowChart
-                            EqualizerViewMode.HYBRID -> Icons.AutoMirrored.Rounded.ViewQuilt
+            val currentTopBarHeightDp = with(density) { topBarHeight.value.toDp() }
+
+            LazyColumn(
+                state = lazyListState,
+                contentPadding = PaddingValues(
+                    top = currentTopBarHeightDp + 8.dp,
+                    bottom = MiniPlayerHeight + WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding() + 20.dp
+                ),
+                modifier = Modifier.fillMaxSize(),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                // Preset Tabs
+                item(key = "preset_tabs") {
+                    val visiblePresets = remember(uiState.accessiblePresets) {
+                        val defaultPresets = uiState.accessiblePresets.filter { !it.isCustom }
+                        defaultPresets + EqualizerPreset.custom(List(10) { 0 }) // Always show "Custom" tab at end
+                    }
+
+                    PresetTabsRow(
+                        presets = visiblePresets,
+                        selectedPreset = uiState.currentPreset,
+                        onPresetSelected = {
+                            equalizerViewModel.selectPreset(it)
                         },
-                        contentDescription = stringResource(R.string.equalizer_change_view_mode_cd)
+                        onEditClick = { showReorderSheet = true }
                     )
                 }
 
-                Spacer(modifier = Modifier.width(12.dp))
-
-                // Power toggle
-                val isEnabled = uiState.isEnabled
-                val powerButtonCorner by animateIntAsState(
-                    targetValue = if (isEnabled) 50 else 12,
-                    label = "PowerButtonShape"
-                )
-
-                FilledIconToggleButton(
-                    checked = isEnabled,
-                    onCheckedChange = { equalizerViewModel.toggleEqualizer() },
-                    shape = RoundedCornerShape(powerButtonCorner),
-                    colors = IconButtonDefaults.filledIconToggleButtonColors(
-                        containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
-                        contentColor = MaterialTheme.colorScheme.onSurface,
-                        checkedContainerColor = MaterialTheme.colorScheme.primary,
-                        checkedContentColor = MaterialTheme.colorScheme.onPrimary
+                // Band Sliders
+                item(key = "band_sliders") {
+                    BandSlidersSection(
+                        bandLevels = uiState.bandLevels,
+                        isEnabled = uiState.isEnabled,
+                        currentPreset = uiState.currentPreset,
+                        editingPresetName = uiState.editingPresetName,
+                        onBandLevelChanged = { bandId, level ->
+                            equalizerViewModel.setBandLevel(bandId, level)
+                        },
+                        viewMode = uiState.viewMode,
+                        onSaveClick = { showSaveDialog = true },
+                        onUpdateClick = {
+                            uiState.editingPresetName?.let { equalizerViewModel.updateCustomPresetBands(it) }
+                        },
+                        onPresetsListClick = { showCustomPresetsSheet = true },
+                        onUnpinClick = { }
                     )
-                ) {
-                    Icon(
-                        imageVector = Icons.Rounded.PowerSettingsNew,
+                }
+
+                // Effect Controls
+                item(key = "effect_controls") {
+                    EffectControlsSection(
+                        bassBoostEnabled = uiState.bassBoostEnabled,
+                        bassBoostStrength = uiState.bassBoostStrength, // Now Float
+                        virtualizerEnabled = uiState.virtualizerEnabled,
+                        virtualizerStrength = uiState.virtualizerStrength, // Now Float
+                        loudnessEnabled = uiState.loudnessEnhancerEnabled,
+                        loudnessStrength = uiState.loudnessEnhancerStrength, // Now Float
+                        isBassBoostSupported = uiState.isBassBoostSupported,
+                        isVirtualizerSupported = uiState.isVirtualizerSupported,
+                        isLoudnessEnhancerSupported = uiState.isLoudnessEnhancerSupported,
+                        isBassBoostDismissed = uiState.isBassBoostDismissed,
+                        isVirtualizerDismissed = uiState.isVirtualizerDismissed,
+                        isLoudnessDismissed = uiState.isLoudnessDismissed,
+                        onBassBoostEnabledChange = { equalizerViewModel.setBassBoostEnabled(it) },
+                        onBassBoostStrengthChange = { equalizerViewModel.setBassBoostStrength(it.roundToInt()) },
+                        onVirtualizerEnabledChange = { equalizerViewModel.setVirtualizerEnabled(it) },
+                        onVirtualizerStrengthChange = { equalizerViewModel.setVirtualizerStrength(it.roundToInt()) },
+                        onLoudnessEnabledChange = { equalizerViewModel.setLoudnessEnhancerEnabled(it) },
+                        onLoudnessStrengthChange = { equalizerViewModel.setLoudnessEnhancerStrength(it.roundToInt()) },
+                        onDismissBassBoost = { equalizerViewModel.setBassBoostDismissed(true) },
+                        onDismissVirtualizer = { equalizerViewModel.setVirtualizerDismissed(true) },
+                        onDismissLoudness = { equalizerViewModel.setLoudnessDismissed(true) }
+                    )
+                }
+
+                // Volume Control
+                item(key = "volume_control") {
+                    val volume by equalizerViewModel.systemVolume.collectAsStateWithLifecycle()
+                    VolumeControlCard(
+                        volume = volume,
+                        onVolumeChange = { equalizerViewModel.setSystemVolume(it) }
+                    )
+                }
+            }
+
+            CollapsibleCommonTopBar(
+                title = stringResource(R.string.settings_category_equalizer_title),
+                collapseFraction = collapseFraction,
+                headerHeight = currentTopBarHeightDp,
+                onBackClick = { navController.popBackStack() },
+                expandedTitleStartPadding = 20.dp,
+                collapsedTitleStartPadding = 72.dp,
+                useGlass = true,
+                actions = {
+                    // View Mode Toggle
+                    GlassCircleIconButton(
+                        onClick = { equalizerViewModel.cycleViewMode() },
+                        contentDescription = stringResource(R.string.equalizer_change_view_mode_cd),
+                        size = 40.dp,
+                        tier = GlassTier.Subtle,
+                        borderBrush = GlassTokens.SpecularBorderBrush,
+                        contentColor = GlassTokens.TextPrimary,
+                    ) {
+                        Icon(
+                            imageVector = when (uiState.viewMode) {
+                                EqualizerViewMode.SLIDERS -> Icons.Rounded.GraphicEq
+                                EqualizerViewMode.GRAPH -> Icons.AutoMirrored.Rounded.ShowChart
+                                EqualizerViewMode.HYBRID -> Icons.AutoMirrored.Rounded.ViewQuilt
+                            },
+                            contentDescription = null,
+                            modifier = Modifier.size(20.dp),
+                        )
+                    }
+
+                    Spacer(modifier = Modifier.width(10.dp))
+
+                    // Power toggle
+                    val isEnabled = uiState.isEnabled
+                    GlassCircleIconButton(
+                        onClick = { equalizerViewModel.toggleEqualizer() },
                         contentDescription = if (isEnabled) {
                             stringResource(R.string.equalizer_disable_cd)
                         } else {
                             stringResource(R.string.equalizer_enable_cd)
-                        }
-                    )
+                        },
+                        size = 40.dp,
+                        tier = if (isEnabled) GlassTier.Accent else GlassTier.Subtle,
+                        containerColor = if (isEnabled) GlassTokens.VioletPrimary else null,
+                        borderBrush = if (isEnabled) GlassTokens.VioletBorderBrush else GlassTokens.SpecularBorderBrush,
+                        contentColor = if (isEnabled) GlassTokens.TextOnAccent else GlassTokens.TextSecondary,
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.PowerSettingsNew,
+                            contentDescription = null,
+                            modifier = Modifier.size(20.dp),
+                        )
+                    }
+
+                    Spacer(modifier = Modifier.width(12.dp))
                 }
-                
-                Spacer(modifier = Modifier.width(12.dp))
-            }
-        )
+            )
+        }
     }
 }
 
@@ -485,9 +494,9 @@ private fun PresetTabsRow(
             TabAnimation(
                 index = index,
                 title = preset.name,
-                unselectedColor = MaterialTheme.colorScheme.surfaceContainerLowest,
                 selectedIndex = selectedIndex,
-                onClick = { onPresetSelected(preset) }
+                onClick = { onPresetSelected(preset) },
+                useGlass = true,
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(
@@ -500,27 +509,23 @@ private fun PresetTabsRow(
                         Icon(
                             imageVector = Icons.Filled.Star,
                             contentDescription = stringResource(R.string.equalizer_custom_preset_cd),
-                            modifier = Modifier.size(10.dp), // Slightly smaller
-                            tint = if (selectedIndex == index) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.primary 
-                            // Note: TabAnimation handles content color usually, but Icon tint might need explicit handling or use LocalContentColor.
-                            // TabAnimation uses: selectedContentColor = contentColor.
-                            // So if I don't set tint, it will use LocalContentColor which is animated. 
-                            // So remove manual tint or use LocalContentColor.current.
+                            modifier = Modifier.size(10.dp),
+                            tint = GlassTokens.VioletHighlight,
                         )
                     }
                 }
             }
         }
-        
+
         // Edit Button as a specific Tab (unselectable)
         TabAnimation(
             index = -1,
             title = stringResource(R.string.equalizer_edit_tab_title),
-            unselectedColor = MaterialTheme.colorScheme.surfaceContainerLowest,
             selectedIndex = selectedIndex,
-            onClick = onEditClick 
+            onClick = onEditClick,
+            useGlass = true,
         ) {
-             Icon(
+            Icon(
                 Icons.Rounded.Edit,
                 contentDescription = stringResource(R.string.equalizer_edit_presets_cd),
                 modifier = Modifier.size(18.dp)
@@ -545,15 +550,14 @@ private fun BandSlidersSection(
     onPresetsListClick: () -> Unit
 ) {
     val frequencies = EqualizerPreset.BAND_FREQUENCIES
-    
-    Card(
+
+    GlassSurface(
         modifier = Modifier
             .fillMaxWidth()
             .padding(horizontal = 16.dp),
-        colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.surfaceContainerLow
-        ),
-        shape = RoundedCornerShape(24.dp)
+        shape = GlassShapes.xl,
+        tier = GlassTier.Standard,
+        borderBrush = GlassTokens.SpecularBorderBrush,
     ) {
         Column(
             modifier = Modifier.padding(vertical = 16.dp),
@@ -566,14 +570,15 @@ private fun BandSlidersSection(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally)
             ) {
-                 val isCustomOrSaved = editingPresetName != null || currentPreset.name == "custom" || currentPreset.isCustom
-                 val displayLabel = editingPresetName ?: currentPreset.displayName
-                 
-                 Surface(
-                    color = MaterialTheme.colorScheme.secondaryContainer,
+                val isCustomOrSaved = editingPresetName != null || currentPreset.name == "custom" || currentPreset.isCustom
+                val displayLabel = editingPresetName ?: currentPreset.displayName
+
+                Surface(
+                    color = GlassTokens.FillSubtleFallback,
                     shape = CircleShape,
+                    border = androidx.compose.foundation.BorderStroke(1.dp, GlassTokens.SpecularBorderBrush),
                     onClick = onPresetsListClick,
-                    enabled = isCustomOrSaved 
+                    enabled = isCustomOrSaved
                 ) {
                     Row(
                         modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
@@ -582,52 +587,54 @@ private fun BandSlidersSection(
                         Text(
                             text = displayLabel,
                             style = MaterialTheme.typography.labelLarge,
-                            color = MaterialTheme.colorScheme.onSecondaryContainer,
+                            color = GlassTokens.TextPrimary,
                             fontWeight = FontWeight.Bold
                         )
-                        
+
                         if (isCustomOrSaved) {
                             Spacer(modifier = Modifier.width(8.dp))
                             Icon(
                                 imageVector = Icons.Rounded.ExpandMore,
                                 contentDescription = stringResource(R.string.equalizer_presets_cd),
-                                tint = MaterialTheme.colorScheme.onSecondaryContainer
+                                tint = GlassTokens.VioletHighlight
                             )
                         }
                     }
                 }
-                
+
                 if (currentPreset.name == "custom" && editingPresetName == null) {
-                     Surface(
-                        color = MaterialTheme.colorScheme.tertiaryContainer,
+                    Surface(
+                        color = GlassTokens.FillAccentFallback,
                         shape = CircleShape,
+                        border = androidx.compose.foundation.BorderStroke(1.dp, GlassTokens.VioletBorderBrush),
                         onClick = onSaveClick
                     ) {
-                          Row(
+                        Row(
                             modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                             Icon(
-                                 imageVector = Icons.Rounded.Save,
-                                 contentDescription = null,
-                                 modifier = Modifier.size(20.dp),
-                                 tint = MaterialTheme.colorScheme.onTertiaryContainer
-                             )
-                             Spacer(modifier = Modifier.width(6.dp))
-                             Text(
-                                 text = stringResource(R.string.common_save),
-                                 color = MaterialTheme.colorScheme.onTertiaryContainer,
-                                 fontWeight = FontWeight.Bold
-                             )
-                          }
-                     }
+                            Icon(
+                                imageVector = Icons.Rounded.Save,
+                                contentDescription = null,
+                                modifier = Modifier.size(18.dp),
+                                tint = GlassTokens.VioletHighlight
+                            )
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text(
+                                text = stringResource(R.string.common_save),
+                                color = GlassTokens.TextPrimary,
+                                fontWeight = FontWeight.Bold
+                            )
+                        }
+                    }
                 }
-                
+
                 if (editingPresetName != null) {
                     // Update Option
                     Surface(
-                        color = MaterialTheme.colorScheme.primaryContainer,
+                        color = GlassTokens.FillAccentFallback,
                         shape = CircleShape,
+                        border = androidx.compose.foundation.BorderStroke(1.dp, GlassTokens.VioletBorderBrush),
                         onClick = onUpdateClick
                     ) {
                         Row(
@@ -637,13 +644,13 @@ private fun BandSlidersSection(
                             Icon(
                                 imageVector = Icons.Rounded.Save,
                                 contentDescription = null,
-                                modifier = Modifier.size(20.dp),
-                                tint = MaterialTheme.colorScheme.onPrimaryContainer
+                                modifier = Modifier.size(18.dp),
+                                tint = GlassTokens.VioletHighlight
                             )
                             Spacer(modifier = Modifier.width(6.dp))
                             Text(
                                 text = stringResource(R.string.equalizer_action_update),
-                                color = MaterialTheme.colorScheme.onPrimaryContainer,
+                                color = GlassTokens.TextPrimary,
                                 fontWeight = FontWeight.Bold
                             )
                         }
@@ -651,8 +658,9 @@ private fun BandSlidersSection(
 
                     // Save New Option
                     Surface(
-                        color = MaterialTheme.colorScheme.tertiaryContainer,
+                        color = GlassTokens.FillSubtleFallback,
                         shape = CircleShape,
+                        border = androidx.compose.foundation.BorderStroke(1.dp, GlassTokens.SpecularBorderBrush),
                         onClick = onSaveClick
                     ) {
                         Row(
@@ -662,20 +670,20 @@ private fun BandSlidersSection(
                             Icon(
                                 imageVector = Icons.Rounded.Save,
                                 contentDescription = null,
-                                modifier = Modifier.size(20.dp),
-                                tint = MaterialTheme.colorScheme.onTertiaryContainer
+                                modifier = Modifier.size(18.dp),
+                                tint = GlassTokens.TextSecondary
                             )
                             Spacer(modifier = Modifier.width(6.dp))
                             Text(
                                 text = stringResource(R.string.equalizer_action_save_new),
-                                color = MaterialTheme.colorScheme.onTertiaryContainer,
+                                color = GlassTokens.TextPrimary,
                                 fontWeight = FontWeight.Bold
                             )
                         }
                     }
                 }
             }
-            
+
             Spacer(modifier = Modifier.height(10.dp))
 
             when (viewMode) {
@@ -727,13 +735,12 @@ private fun BandSlidersSection(
 
                     // Page Indicator
                     Row(
-                        modifier = Modifier
-                            .fillMaxWidth(),
+                        modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.Center,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         repeat(pagerState.pageCount) { iteration ->
-                             val color = if (pagerState.currentPage == iteration) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceContainerHighest
+                            val color = if (pagerState.currentPage == iteration) GlassTokens.VioletHighlight else Color.White.copy(alpha = 0.24f)
                             Box(
                                 modifier = Modifier
                                     .padding(4.dp)
@@ -782,10 +789,10 @@ private fun GraphBandSliders(
                         text = if (level > 0) "+$level" else "$level",
                         style = MaterialTheme.typography.labelSmall,
                         fontSize = 10.sp,
-                        color = if (isEnabled) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
+                        color = if (isEnabled) GlassTokens.TextPrimary else GlassTokens.TextMuted,
                         modifier = Modifier.height(20.dp)
                     )
-                    
+
 
                     CustomVerticalSlider(
                         value = level.toFloat(),
@@ -795,10 +802,10 @@ private fun GraphBandSliders(
                         modifier = Modifier
                             .weight(1f)
                             .fillMaxWidth(),
-                        activeTrackColor = Color.Transparent, 
-                        inactiveTrackColor = MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.5f),
-                        thumbColor = if (isEnabled) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
-                        trackThickness = 4.dp, 
+                        activeTrackColor = Color.Transparent,
+                        inactiveTrackColor = Color.White.copy(alpha = 0.14f),
+                        thumbColor = if (isEnabled) GlassTokens.VioletHighlight else GlassTokens.TextMuted,
+                        trackThickness = 4.dp,
                         thumbSize = 16.dp,
                         thumbShape = CircleShape
                     )
@@ -811,15 +818,15 @@ private fun GraphBandSliders(
                         style = MaterialTheme.typography.labelSmall,
                         fontSize = 10.sp,
                         maxLines = 1,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                        color = GlassTokens.TextSecondary
                     )
                 }
             }
         }
-        
+
         // Graph Canvas Overlay
         if (isEnabled) {
-            val primaryColor = MaterialTheme.colorScheme.primary
+            val primaryColor = GlassTokens.VioletHighlight
             
             androidx.compose.foundation.Canvas(modifier = Modifier.fillMaxSize().padding(horizontal = 8.dp)) {
                 val widthPerBand = size.width / bandLevels.size
@@ -911,22 +918,22 @@ private fun VerticalBandSlider(
                 .size(38.dp)
                 .clip(CircleShape)
                 .background(
-                    if (isEnabled) MaterialTheme.colorScheme.primaryContainer
-                    else MaterialTheme.colorScheme.surfaceContainerHighest
+                    if (isEnabled) GlassTokens.FillAccentFallback
+                    else GlassTokens.FillSubtleFallback
                 ),
             contentAlignment = Alignment.Center
         ) {
             Text(
                 text = if (level >= 0) "+$level" else "$level",
                 style = MaterialTheme.typography.labelSmall,
-                color = if (isEnabled) MaterialTheme.colorScheme.onPrimaryContainer
-                else MaterialTheme.colorScheme.onSurfaceVariant,
+                color = if (isEnabled) GlassTokens.VioletHighlight else GlassTokens.TextMuted,
+                fontWeight = FontWeight.Bold,
                 fontSize = 11.sp
             )
         }
-        
+
         Spacer(modifier = Modifier.height(8.dp))
-        
+
         // Custom vertical slider
         CustomVerticalSlider(
             value = level.toFloat(),
@@ -936,21 +943,21 @@ private fun VerticalBandSlider(
             modifier = Modifier
                 .weight(1f)
                 .width(40.dp),
-            activeTrackColor = if (isEnabled) MaterialTheme.colorScheme.primary 
-                              else MaterialTheme.colorScheme.onSurfaceVariant,
-            inactiveTrackColor = MaterialTheme.colorScheme.surfaceContainerHighest,
-            thumbColor = if (isEnabled) MaterialTheme.colorScheme.onPrimary // Contrast for thick slider
-                        else MaterialTheme.colorScheme.onSurfaceVariant
+            activeTrackColor = if (isEnabled) GlassTokens.VioletPrimary
+            else GlassTokens.TextMuted,
+            inactiveTrackColor = Color.White.copy(alpha = 0.14f),
+            thumbColor = if (isEnabled) Color.White
+            else GlassTokens.TextMuted
             // Default params used: trackThickness = Unspecified (fill), thumbSize = 24.dp
         )
-        
+
         Spacer(modifier = Modifier.height(8.dp))
-        
+
         // Frequency label
         Text(
             text = frequency,
             style = MaterialTheme.typography.labelSmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant
+            color = GlassTokens.TextSecondary
         )
     }
 }
@@ -1259,29 +1266,28 @@ private fun EffectCard(
     onValueChange: (Float) -> Unit,
     onEnabledChange: (Boolean) -> Unit
 ) {
-    Card(
-        modifier = Modifier.width(150.dp).fillMaxHeight(), // Match parent intrinsic height
-        colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.surfaceContainerLow
-        ),
-        shape = RoundedCornerShape(24.dp)
+    GlassSurface(
+        modifier = Modifier.width(150.dp).fillMaxHeight(),
+        shape = GlassShapes.xl,
+        tier = if (isEnabled) GlassTier.Standard else GlassTier.Subtle,
+        borderBrush = if (isEnabled) GlassTokens.VioletBorderBrush else GlassTokens.SubtleBorderBrush,
     ) {
         Column(
             modifier = Modifier.padding(12.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(4.dp) // Reduced spacing
+            verticalArrangement = Arrangement.spacedBy(4.dp)
         ) {
 
             Box(
                 contentAlignment = Alignment.Center,
                 modifier = Modifier
                     .width(150.dp)
-                    .height(110.dp) 
+                    .height(110.dp)
             ) {
                 Box(
                     modifier = Modifier
-                        .requiredSize(150.dp) // Force render size
-                        .offset(y = (5).dp), // Shift UP slightly to center clearer
+                        .requiredSize(150.dp)
+                        .offset(y = (5).dp),
                     contentAlignment = Alignment.Center
                 ) {
                     WavyArcSlider(
@@ -1290,31 +1296,39 @@ private fun EffectCard(
                         modifier = Modifier.fillMaxSize(),
                         enabled = isEnabled,
                         valueRange = valueRange,
-                        activeTrackColor = if (isEnabled) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.3f),
-                        thumbColor = if (isEnabled) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                        activeTrackColor = if (isEnabled) GlassTokens.VioletHighlight else Color.White.copy(alpha = 0.25f),
+                        thumbColor = if (isEnabled) Color.White else GlassTokens.TextMuted,
                         waveAmplitude = 3.dp
                     )
-                    
+
                     // Percentage Text
                     val percentage = ((value - valueRange.start) / (valueRange.endInclusive - valueRange.start) * 100).toInt()
                     Text(
                         text = stringResource(R.string.common_percentage_text, percentage),
                         style = MaterialTheme.typography.titleMedium,
-                        color = if (isEnabled) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant
+                        fontWeight = FontWeight.SemiBold,
+                        color = if (isEnabled) GlassTokens.TextPrimary else GlassTokens.TextMuted
                     )
                 }
             }
-            
+
             Switch(
                 checked = isEnabled,
                 onCheckedChange = onEnabledChange,
-                modifier = Modifier.scale(0.8f) 
+                modifier = Modifier.scale(0.8f),
+                colors = SwitchDefaults.colors(
+                    checkedThumbColor = GlassTokens.TextOnAccent,
+                    checkedTrackColor = GlassTokens.VioletPrimary,
+                    uncheckedThumbColor = GlassTokens.TextSecondary,
+                    uncheckedTrackColor = Color.White.copy(alpha = 0.14f),
+                    uncheckedBorderColor = Color.White.copy(alpha = 0.22f),
+                ),
             )
-            
+
             Text(
                 text = title,
                 style = MaterialTheme.typography.labelLarge,
-                color = MaterialTheme.colorScheme.onSurface,
+                color = GlassTokens.TextPrimary,
                 maxLines = 1
             )
         }
@@ -1326,12 +1340,12 @@ private fun UnsupportedEffectCard(
     title: String,
     onDismiss: () -> Unit
 ) {
-     Card(
-        modifier = Modifier.width(150.dp).fillMaxHeight(), // Match parent intrinsic height
-        colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.3f)
-        ),
-        shape = RoundedCornerShape(24.dp)
+    GlassSurface(
+        modifier = Modifier.width(150.dp).fillMaxHeight(),
+        shape = GlassShapes.xl,
+        tier = GlassTier.Subtle,
+        containerColor = GlassTokens.FillErrorFallback,
+        borderBrush = GlassTokens.ErrorBorderBrush,
     ) {
         Box(modifier = Modifier.fillMaxSize()) {
             IconButton(
@@ -1341,10 +1355,10 @@ private fun UnsupportedEffectCard(
                 Icon(
                     imageVector = Icons.Rounded.Close,
                     contentDescription = stringResource(R.string.common_dismiss),
-                    tint = MaterialTheme.colorScheme.error
+                    tint = GlassTokens.TextError
                 )
             }
-            
+
             Column(
                 modifier = Modifier
                     .padding(16.dp)
@@ -1355,19 +1369,19 @@ private fun UnsupportedEffectCard(
                 Icon(
                     imageVector = Icons.Rounded.Block,
                     contentDescription = null,
-                    tint = MaterialTheme.colorScheme.error,
+                    tint = GlassTokens.TextError,
                     modifier = Modifier.size(32.dp)
                 )
                 Text(
                     text = title,
                     style = MaterialTheme.typography.titleMedium,
-                    color = MaterialTheme.colorScheme.onErrorContainer
+                    color = GlassTokens.TextPrimary
                 )
                 Text(
                     text = stringResource(R.string.equalizer_effect_not_supported),
                     style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onErrorContainer.copy(alpha = 0.8f),
-                    textAlign = androidx.compose.ui.text.style.TextAlign.Center
+                    color = GlassTokens.TextError,
+                    textAlign = TextAlign.Center
                 )
             }
         }
@@ -1380,12 +1394,12 @@ private fun UnsupportedEffectRow(
     message: String = "",
     onDismiss: () -> Unit
 ) {
-    Card(
+    GlassSurface(
         modifier = Modifier.fillMaxWidth(),
-        colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.5f) // Subtle warning
-        ),
-        shape = RoundedCornerShape(12.dp)
+        shape = GlassShapes.sm,
+        tier = GlassTier.Subtle,
+        containerColor = GlassTokens.FillErrorFallback,
+        borderBrush = GlassTokens.ErrorBorderBrush,
     ) {
         val resolvedMessage = if (message.isNotEmpty()) {
             message
@@ -1401,7 +1415,7 @@ private fun UnsupportedEffectRow(
             Icon(
                 imageVector = Icons.Rounded.Block,
                 contentDescription = null,
-                tint = MaterialTheme.colorScheme.error,
+                tint = GlassTokens.TextError,
                 modifier = Modifier.size(24.dp)
             )
             Spacer(modifier = Modifier.width(12.dp))
@@ -1409,19 +1423,19 @@ private fun UnsupportedEffectRow(
                 Text(
                     text = title,
                     style = MaterialTheme.typography.titleSmall,
-                    color = MaterialTheme.colorScheme.onErrorContainer
+                    color = GlassTokens.TextPrimary
                 )
                 Text(
                     text = resolvedMessage,
                     style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onErrorContainer.copy(alpha = 0.8f)
+                    color = GlassTokens.TextError
                 )
             }
             IconButton(onClick = onDismiss) {
                 Icon(
                     imageVector = Icons.Rounded.Close,
                     contentDescription = stringResource(R.string.common_dismiss),
-                    tint = MaterialTheme.colorScheme.onErrorContainer
+                    tint = GlassTokens.TextError
                 )
             }
         }
@@ -1449,23 +1463,31 @@ private fun IndividualEffectRow(
                 Icon(
                     imageVector = icon,
                     contentDescription = null,
-                    tint = if (isEnabled) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                    tint = if (isEnabled) GlassTokens.VioletHighlight else GlassTokens.TextSecondary,
                     modifier = Modifier.size(24.dp)
                 )
                 Spacer(modifier = Modifier.width(12.dp))
                 Text(
                     text = title,
                     style = MaterialTheme.typography.titleMedium,
-                    color = MaterialTheme.colorScheme.onSurface
+                    color = GlassTokens.TextPrimary
                 )
             }
             Switch(
                 checked = isEnabled,
                 onCheckedChange = onEnabledChange,
+                colors = SwitchDefaults.colors(
+                    checkedThumbColor = GlassTokens.TextOnAccent,
+                    checkedTrackColor = GlassTokens.VioletPrimary,
+                    checkedIconColor = GlassTokens.VioletPrimary,
+                    uncheckedThumbColor = GlassTokens.TextSecondary,
+                    uncheckedTrackColor = Color.White.copy(alpha = 0.14f),
+                    uncheckedBorderColor = Color.White.copy(alpha = 0.22f),
+                ),
                 thumbContent = if (isEnabled) {
                     {
                         Icon(
-                            imageVector = androidx.compose.material.icons.Icons.Rounded.Check,
+                            imageVector = Icons.Rounded.Check,
                             contentDescription = null,
                             modifier = Modifier.size(SwitchDefaults.IconSize),
                         )
@@ -1473,14 +1495,19 @@ private fun IndividualEffectRow(
                 } else null
             )
         }
-        
+
         Spacer(modifier = Modifier.height(8.dp))
-        
+
         Slider(
             value = strength.toFloat(),
             onValueChange = { onStrengthChange(it.roundToInt()) },
             valueRange = 0f..maxStrength.toFloat(),
             enabled = isEnabled,
+            colors = SliderDefaults.colors(
+                thumbColor = GlassTokens.VioletHighlight,
+                activeTrackColor = GlassTokens.VioletPrimary,
+                inactiveTrackColor = Color.White.copy(alpha = 0.14f),
+            ),
             modifier = Modifier.fillMaxWidth()
         )
     }
@@ -1489,32 +1516,31 @@ private fun IndividualEffectRow(
 @OptIn(ExperimentalMaterial3ExpressiveApi::class, ExperimentalMaterial3Api::class)
 @Composable
 private fun VolumeControlCard(
-    volume: Float, 
+    volume: Float,
     onVolumeChange: (Float) -> Unit
 ) {
     val haptic = LocalHapticFeedback.current
     var lastHapticValue by remember { mutableStateOf(volume) }
-    
-    Card(
+
+    GlassSurface(
         modifier = Modifier
             .fillMaxWidth()
             .padding(horizontal = 16.dp),
-        colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.surfaceContainerLow
-        ),
-        shape = RoundedCornerShape(24.dp)
+        shape = GlassShapes.xl,
+        tier = GlassTier.Standard,
+        borderBrush = GlassTokens.SpecularBorderBrush,
     ) {
         Column(
-            modifier = Modifier.padding(24.dp),
+            modifier = Modifier.padding(20.dp),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
             Text(
                 text = stringResource(R.string.equalizer_volume),
-                style = MaterialTheme.typography.titleMedium,
-                color = MaterialTheme.colorScheme.onSurface
+                style = GlassTypography.sectionTitle,
+                color = GlassTokens.TextPrimary
             )
-            Spacer(modifier = Modifier.height(16.dp))
-            
+            Spacer(modifier = Modifier.height(14.dp))
+
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(16.dp)
@@ -1522,9 +1548,9 @@ private fun VolumeControlCard(
                 Icon(
                     imageVector = Icons.AutoMirrored.Rounded.VolumeUp,
                     contentDescription = null,
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant
+                    tint = GlassTokens.VioletHighlight
                 )
-                
+
                 Column(modifier = Modifier.weight(1f)) {
                     Slider(
                         value = volume,
@@ -1538,10 +1564,15 @@ private fun VolumeControlCard(
                             }
                             onVolumeChange(newValue)
                         },
+                        colors = SliderDefaults.colors(
+                            thumbColor = GlassTokens.VioletHighlight,
+                            activeTrackColor = GlassTokens.VioletPrimary,
+                            inactiveTrackColor = Color.White.copy(alpha = 0.16f),
+                        ),
                         modifier = Modifier.fillMaxWidth()
                     )
                 }
-                
+
                 Text(
                     modifier = Modifier.width(46.dp),
                     text = stringResource(
@@ -1550,7 +1581,8 @@ private fun VolumeControlCard(
                     ),
                     textAlign = TextAlign.Center,
                     style = MaterialTheme.typography.labelLarge,
-                    color = MaterialTheme.colorScheme.onSurface
+                    fontWeight = FontWeight.SemiBold,
+                    color = GlassTokens.TextPrimary
                 )
             }
         }
@@ -1572,50 +1604,51 @@ private fun HybridBandSliders(
     val bandMidHigh = stringResource(R.string.equalizer_band_mid_high)
     Column(modifier = Modifier.fillMaxWidth()) {
         // 1. Static Compact Graph
-        Box(
+        GlassSurface(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(220.dp) // Enlarged from 140.dp
-                .padding(horizontal = 4.dp) // Reduced outer padding
-                .clip(RoundedCornerShape(24.dp))
-                .background(MaterialTheme.colorScheme.surfaceContainerLow)
-                .padding(16.dp)
+                .height(220.dp)
+                .padding(horizontal = 8.dp),
+            shape = GlassShapes.lg,
+            tier = GlassTier.Subtle,
+            borderBrush = GlassTokens.SubtleBorderBrush,
         ) {
-             Text(
-                text = stringResource(R.string.equalizer_frequency_response),
-                style = MaterialTheme.typography.titleMedium,
-                color = MaterialTheme.colorScheme.primary,
-                modifier = Modifier.align(Alignment.TopStart).padding(bottom = 8.dp)
-             )
-             
-             Box(modifier = Modifier.fillMaxSize().padding(top = 24.dp)) {
-                 HybridFrequencyResponseGraph(bandLevels, isEnabled)
-                 
-                 // Draw simplistic X axis labels
-                Row(
-                    modifier = Modifier.fillMaxWidth().align(Alignment.BottomCenter).offset(y = 4.dp), 
-                    horizontalArrangement = Arrangement.SpaceBetween
-                ) {
-                    val labels = if (bandLevels.size > 5) {
-                        listOf("31", "62", "125", "250", "500", "1k", "2k", "4k", "8k", "16k")
-                    } else {
-                         listOf("60", "230", "910", "4k", "14k")
-                    }
-                    labels.forEach { 
-                        Text(it, style = MaterialTheme.typography.labelSmall, fontSize = 9.sp, color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha=0.5f))
+            Box(modifier = Modifier.fillMaxSize().padding(16.dp)) {
+                Text(
+                    text = stringResource(R.string.equalizer_frequency_response),
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    color = GlassTokens.VioletHighlight,
+                    modifier = Modifier.align(Alignment.TopStart).padding(bottom = 8.dp)
+                )
+
+                Box(modifier = Modifier.fillMaxSize().padding(top = 24.dp)) {
+                    HybridFrequencyResponseGraph(bandLevels, isEnabled)
+
+                    // Draw simplistic X axis labels
+                    Row(
+                        modifier = Modifier.fillMaxWidth().align(Alignment.BottomCenter).offset(y = 4.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        val labels = if (bandLevels.size > 5) {
+                            listOf("31", "62", "125", "250", "500", "1k", "2k", "4k", "8k", "16k")
+                        } else {
+                            listOf("60", "230", "910", "4k", "14k")
+                        }
+                        labels.forEach {
+                            Text(it, style = MaterialTheme.typography.labelSmall, fontSize = 9.sp, color = GlassTokens.TextMuted)
+                        }
                     }
                 }
-             }
+            }
         }
 
         Spacer(modifier = Modifier.height(12.dp))
 
         // 2. Tabs & Sliders
-        // Calculate pages (max 3 per page)
         val itemsPerPage = 3
         val pageCount = (bandLevels.size + itemsPerPage - 1) / itemsPerPage
-        
-        // Dynamic Tabs
+
         val tabs = if (pageCount == 4) {
             listOf(bandBass, bandLowMids, bandHighMids, bandTreble)
         } else if (pageCount == 2) {
@@ -1626,84 +1659,70 @@ private fun HybridBandSliders(
 
         val pagerState = rememberPagerState(pageCount = { pageCount })
         val coroutineScope = rememberCoroutineScope()
-        
-        // Use pagerState.currentPage as the source of truth to avoid feedback loops
         val selectedTabIndex = pagerState.currentPage
-        val showBandPageTabIndicator = false
 
         Column(modifier = Modifier.padding(horizontal = 0.dp)) {
-            // Tabs Row (Matching PresetTabsRow style)
             PrimaryScrollableTabRow(
                 selectedTabIndex = selectedTabIndex,
                 modifier = Modifier.fillMaxWidth().height(56.dp),
                 containerColor = Color.Transparent,
-                contentColor = MaterialTheme.colorScheme.primary,
+                contentColor = GlassTokens.VioletHighlight,
                 edgePadding = 12.dp,
                 divider = {},
-                indicator = {
-                    if (showBandPageTabIndicator) {
-                         TabRowDefaults.PrimaryIndicator(
-                            modifier = Modifier.tabIndicatorOffset(selectedTabIndex = selectedTabIndex),
-                            height = 3.dp,
-                            width = 20.dp,
-                            shape = RoundedCornerShape(3.dp),
-                            color = MaterialTheme.colorScheme.primary
-                        )
-                    }
-                }
+                indicator = {}
             ) {
                 tabs.forEachIndexed { index, title ->
                     Tab(
                         selected = selectedTabIndex == index,
-                        onClick = { 
+                        onClick = {
                             coroutineScope.launch {
                                 pagerState.animateScrollToPage(index)
                             }
                         },
-                        text = { 
+                        text = {
                             Text(
-                                title, 
+                                title,
                                 style = MaterialTheme.typography.labelLarge,
                                 maxLines = 1,
                                 fontWeight = if (selectedTabIndex == index) FontWeight.Bold else FontWeight.Medium
-                            ) 
+                            )
                         },
-                        unselectedContentColor = MaterialTheme.colorScheme.onSurfaceVariant
+                        selectedContentColor = GlassTokens.VioletHighlight,
+                        unselectedContentColor = GlassTokens.TextSecondary
                     )
                 }
             }
 
-             Spacer(modifier = Modifier.height(24.dp))
+            Spacer(modifier = Modifier.height(20.dp))
 
-             HorizontalPager(
-                 state = pagerState, 
-                 modifier = Modifier.fillMaxWidth(),
-                 userScrollEnabled = true,
-                 verticalAlignment = Alignment.Top
-             ) { page ->
-                 // Content for this page
-                 val start = page * itemsPerPage
-                 val end = minOf(start + itemsPerPage, bandLevels.size)
-                 val indices = start until end
-                 
-                 Column(
-                     verticalArrangement = Arrangement.spacedBy(16.dp), // Reduced from 24.dp
-                     modifier = Modifier
+            HorizontalPager(
+                state = pagerState,
+                modifier = Modifier.fillMaxWidth(),
+                userScrollEnabled = true,
+                verticalAlignment = Alignment.Top
+            ) { page ->
+                val start = page * itemsPerPage
+                val end = minOf(start + itemsPerPage, bandLevels.size)
+                val indices = start until end
+
+                Column(
+                    verticalArrangement = Arrangement.spacedBy(16.dp),
+                    modifier = Modifier
                         .fillMaxWidth()
                         .padding(horizontal = 16.dp)
-                 ) {
-                     indices.forEach { index ->
-                         if (index < bandLevels.size) {
+                ) {
+                    indices.forEach { index ->
+                        if (index < bandLevels.size) {
                             HybridHorizontalSlider(
                                 frequency = frequencies.getOrElse(index) { "" },
                                 level = bandLevels[index],
                                 isEnabled = isEnabled,
                                 onLevelChanged = { onBandLevelChanged(index, it) }
                             )
-                         }
-                     }
-                 }
-             }
+                        }
+                    }
+                }
+            }
         }
     }
 }
@@ -1730,30 +1749,36 @@ private fun HybridHorizontalSlider(
             Text(
                 text = freqVal,
                 style = MaterialTheme.typography.titleSmall,
+                color = GlassTokens.TextPrimary,
                 fontWeight = FontWeight.Bold
             )
             Text(
                 text = stringResource(R.string.equalizer_unit_hz),
                 style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
+                color = GlassTokens.TextSecondary
             )
         }
 
         // Horizontal Slider (Thick Track)
         Box(modifier = Modifier.weight(1f)) {
-            androidx.compose.material3.Slider(
+            Slider(
                 value = level.toFloat(),
-                onValueChange = { 
+                onValueChange = {
                     val intVal = it.roundToInt()
                     if (intVal != lastHapticValue) {
                         hapticFeedback.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                         lastHapticValue = intVal
                     }
-                    onLevelChanged(intVal) 
+                    onLevelChanged(intVal)
                 },
                 valueRange = -15f..15f,
                 steps = 0,
                 enabled = isEnabled,
+                colors = SliderDefaults.colors(
+                    thumbColor = GlassTokens.VioletHighlight,
+                    activeTrackColor = GlassTokens.VioletPrimary,
+                    inactiveTrackColor = Color.White.copy(alpha = 0.16f),
+                ),
                 modifier = Modifier.fillMaxWidth()
             )
         }
@@ -1763,7 +1788,7 @@ private fun HybridHorizontalSlider(
             text = (if (level > 0) "+$level" else "$level") + "dB",
             style = MaterialTheme.typography.titleMedium,
             fontWeight = FontWeight.Bold,
-            color = if (level != 0) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
+            color = if (level != 0) GlassTokens.VioletHighlight else GlassTokens.TextPrimary,
             modifier = Modifier.width(48.dp),
             textAlign = TextAlign.End
         )
@@ -1776,8 +1801,8 @@ private fun HybridFrequencyResponseGraph(
     isEnabled: Boolean,
     frequencies: List<String>? = null
 ) {
-     val primaryColor = MaterialTheme.colorScheme.primary
-     val gridColor = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.2f)
+    val primaryColor = GlassTokens.VioletHighlight
+    val gridColor = Color.White.copy(alpha = 0.14f)
      
      androidx.compose.foundation.Canvas(modifier = Modifier.fillMaxSize()) {
         val widthPerBand = size.width / bandLevels.size

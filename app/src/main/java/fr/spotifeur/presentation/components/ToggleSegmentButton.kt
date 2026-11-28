@@ -1,12 +1,12 @@
 package fr.spotifeur.presentation.components
 
 import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateDpAsState
-import androidx.compose.animation.core.spring
-import androidx.compose.animation.core.tween
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
@@ -21,9 +21,11 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -32,6 +34,10 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import fr.spotifeur.presentation.components.LocalMaterialTheme
+import fr.spotifeur.ui.glass.GlassMotionSpecs
+import fr.spotifeur.ui.glass.GlassMotionSprings
+import fr.spotifeur.ui.glass.LocalGlassMotion
+import fr.spotifeur.ui.glass.glassPressScale
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 
@@ -45,6 +51,8 @@ fun ToggleSegmentButton(
     activeContentColor: Color = LocalMaterialTheme.current.onPrimary,
     inactiveContentColor: Color = LocalMaterialTheme.current.onSurfaceVariant,
     activeCornerRadius: Dp = 8.dp,
+    borderBrush: Brush? = null,
+    inactiveBorderBrush: Brush? = null,
     onClick: () -> Unit,
     iconId: Int,
     contentDesc: String
@@ -56,12 +64,19 @@ fun ToggleSegmentButton(
         activeColor = activeColor,
         inactiveColor = inactiveColor,
         activeCornerRadius = activeCornerRadius,
+        borderBrush = borderBrush,
+        inactiveBorderBrush = inactiveBorderBrush,
         onClick = onClick
     ) {
+        val contentColor by animateColorAsState(
+            targetValue = if (active) activeContentColor else inactiveContentColor,
+            animationSpec = LocalGlassMotion.current.spec(GlassMotionSpecs.FastColor),
+            label = "segmentIconColor",
+        )
         Icon(
             painter = painterResource(iconId),
             contentDescription = contentDesc,
-            tint = if (active) activeContentColor else inactiveContentColor,
+            tint = contentColor,
             modifier = Modifier.size(24.dp)
         )
     }
@@ -77,6 +92,8 @@ fun ToggleSegmentButton(
     activeContentColor: Color = LocalMaterialTheme.current.onPrimary,
     inactiveContentColor: Color = LocalMaterialTheme.current.onSurfaceVariant,
     activeCornerRadius: Dp = 8.dp,
+    borderBrush: Brush? = null,
+    inactiveBorderBrush: Brush? = null,
     onClick: () -> Unit,
     imageVector: ImageVector,
     contentDesc: String
@@ -88,12 +105,19 @@ fun ToggleSegmentButton(
         activeColor = activeColor,
         inactiveColor = inactiveColor,
         activeCornerRadius = activeCornerRadius,
+        borderBrush = borderBrush,
+        inactiveBorderBrush = inactiveBorderBrush,
         onClick = onClick
     ) {
+        val contentColor by animateColorAsState(
+            targetValue = if (active) activeContentColor else inactiveContentColor,
+            animationSpec = LocalGlassMotion.current.spec(GlassMotionSpecs.FastColor),
+            label = "segmentVectorColor",
+        )
         Icon(
             imageVector = imageVector,
             contentDescription = contentDesc,
-            tint = if (active) activeContentColor else inactiveContentColor,
+            tint = contentColor,
             modifier = Modifier.size(24.dp)
         )
     }
@@ -109,6 +133,8 @@ fun ToggleSegmentButton(
     activeContentColor: Color = LocalMaterialTheme.current.onPrimary,
     inactiveContentColor: Color = LocalMaterialTheme.current.primary,
     activeCornerRadius: Dp = 8.dp,
+    borderBrush: Brush? = null,
+    inactiveBorderBrush: Brush? = null,
     onClick: () -> Unit,
     text: String,
     maxLines: Int = Int.MAX_VALUE,
@@ -122,11 +148,18 @@ fun ToggleSegmentButton(
         activeColor = activeColor,
         inactiveColor = inactiveColor,
         activeCornerRadius = activeCornerRadius,
+        borderBrush = borderBrush,
+        inactiveBorderBrush = inactiveBorderBrush,
         onClick = onClick
     ) {
+        val contentColor by animateColorAsState(
+            targetValue = if (active) activeContentColor else inactiveContentColor,
+            animationSpec = LocalGlassMotion.current.spec(GlassMotionSpecs.FastColor),
+            label = "segmentTextColor",
+        )
         Text(
             text = text,
-            color = if (active) activeContentColor else inactiveContentColor,
+            color = contentColor,
             style = MaterialTheme.typography.bodyMedium,
             fontWeight = FontWeight.Bold,
             maxLines = maxLines,
@@ -162,6 +195,11 @@ fun ToggleSegmentButton(
         activeCornerRadius = activeCornerRadius,
         onClick = onClick
     ) {
+        val contentColor by animateColorAsState(
+            targetValue = if (active) activeContentColor else inactiveContentColor,
+            animationSpec = LocalGlassMotion.current.spec(GlassMotionSpecs.FastColor),
+            label = "segmentIconTextColor",
+        )
         Row(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.Center,
@@ -170,13 +208,13 @@ fun ToggleSegmentButton(
             Icon(
                 imageVector = imageVector,
                 contentDescription = null,
-                tint = if (active) activeContentColor else inactiveContentColor,
+                tint = contentColor,
                 modifier = Modifier.size(18.dp)
             )
             Spacer(modifier = Modifier.width(8.dp))
             Text(
                 text = text,
-                color = if (active) activeContentColor else inactiveContentColor,
+                color = contentColor,
                 style = MaterialTheme.typography.bodyMedium,
                 fontWeight = FontWeight.Bold,
                 maxLines = maxLines,
@@ -196,32 +234,56 @@ private fun ToggleSegmentButtonContainer(
     activeColor: Color,
     inactiveColor: Color,
     activeCornerRadius: Dp,
+    borderBrush: Brush? = null,
+    inactiveBorderBrush: Brush? = null,
     onClick: () -> Unit,
     content: @Composable () -> Unit
 ) {
+    val motion = LocalGlassMotion.current
+    val interactionSource = remember { MutableInteractionSource() }
     val targetBgColor = if (active) activeColor else inactiveColor
     val bgColor by animateColorAsState(
         targetValue = if (enabled) targetBgColor else targetBgColor.copy(alpha = 0.5f),
-        animationSpec = tween(durationMillis = 250),
-        label = ""
+        animationSpec = motion.spec(GlassMotionSpecs.StandardColor),
+        label = "segmentBgColor"
     )
     val cornerRadius by animateDpAsState(
         targetValue = if (active) activeCornerRadius else 8.dp,
-        animationSpec = spring(stiffness = Spring.StiffnessLow),
-        label = ""
+        animationSpec = motion.spec(GlassMotionSprings.smooth()),
+        label = "segmentCornerRadius"
     )
+    val contentAlpha by animateFloatAsState(
+        targetValue = if (enabled) 1f else 0.38f,
+        animationSpec = motion.spec(GlassMotionSpecs.FastFloat),
+        label = "segmentEnabledAlpha"
+    )
+    val shape = RoundedCornerShape(cornerRadius)
+    val resolvedBorderBrush = if (active) borderBrush else inactiveBorderBrush
 
     Box(
         modifier = modifier
             .fillMaxSize()
-            .clip(RoundedCornerShape(cornerRadius))
+            .glassPressScale(interactionSource, enabled = enabled)
+            .clip(shape)
             .background(bgColor)
-            .clickable(enabled = enabled, onClick = onClick),
+            .then(
+                if (resolvedBorderBrush != null) {
+                    Modifier.border(width = if (active) 1.dp else 0.75.dp, brush = resolvedBorderBrush, shape = shape)
+                } else {
+                    Modifier
+                }
+            )
+            .clickable(
+                interactionSource = interactionSource,
+                indication = null,
+                enabled = enabled,
+                onClick = onClick,
+            ),
         contentAlignment = Alignment.Center
     ) {
         Box(
             modifier = Modifier
-                .graphicsLayer(alpha = if (enabled) 1f else 0.38f)
+                .graphicsLayer { alpha = contentAlpha }
                 .padding(horizontal = 10.dp)
         ) {
             content()

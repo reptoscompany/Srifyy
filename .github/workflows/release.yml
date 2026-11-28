@@ -1,0 +1,177 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - "v[0-9]+.[0-9]+.[0-9]+"
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Release tag to build and publish (e.g. v1.6.0)"
+        required: true
+      mandatory:
+        description: "Mark this update as mandatory in srifyy-release.json"
+        required: false
+        type: boolean
+        default: false
+      release_notes:
+        description: "Optional release notes override for srifyy-release.json and GitHub Release"
+        required: false
+        type: string
+        default: ""
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  release:
+    name: Build, verify, sign, and publish APK release
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Resolve and validate version tag
+        id: meta
+        shell: bash
+        run: |
+          set -euo pipefail
+          TAG="${{ github.event.inputs.tag || github.ref_name }}"
+          if [[ ! "$TAG" =~ ^v([0-9]+\.[0-9]+\.[0-9]+)$ ]]; then
+            echo "Release tag '$TAG' must match v<major>.<minor>.<patch>." >&2
+            exit 1
+          fi
+          VERSION_NAME="${BASH_REMATCH[1]}"
+          GRADLE_CODE="$(grep -E 'gradleProperty\("srifyyVersionCode"\)' app/build.gradle.kts | sed -E 's/.*getOrElse\(([0-9]+)\).*/\1/' || true)"
+          GRADLE_NAME="$(grep -E 'gradleProperty\("srifyyVersionName"\)' app/build.gradle.kts | sed -E 's/.*getOrElse\("([^"]+)"\).*/\1/' || true)"
+          if [[ -z "$GRADLE_CODE" || -z "$GRADLE_NAME" ]]; then
+            echo "Could not resolve srifyyVersionCode / srifyyVersionName in app/build.gradle.kts" >&2
+            exit 1
+          fi
+          if [[ "$GRADLE_NAME" != "$VERSION_NAME" ]]; then
+            echo "Tag $TAG ($VERSION_NAME) does not match app/build.gradle.kts versionName ($GRADLE_NAME)." >&2
+            exit 1
+          fi
+          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+          echo "version_name=$VERSION_NAME" >> "$GITHUB_OUTPUT"
+          echo "version_code=$GRADLE_CODE" >> "$GITHUB_OUTPUT"
+          echo "apk_name=SRIFYY-${TAG}.apk" >> "$GITHUB_OUTPUT"
+
+      - name: Validate signing secrets
+        shell: bash
+        env:
+          KEYSTORE_B64: ${{ secrets.SIGNING_KEYSTORE_BASE64 }}
+          STORE_PASS: ${{ secrets.SIGNING_STORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.SIGNING_KEY_ALIAS }}
+          KEY_PASS: ${{ secrets.SIGNING_KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          for var in KEYSTORE_B64 STORE_PASS KEY_ALIAS KEY_PASS; do
+            if [[ -z "${!var}" ]]; then
+              echo "Missing required GitHub secret for release signing ($var)." >&2
+              exit 1
+            fi
+          done
+          echo "$KEYSTORE_B64" | base64 --decode > "${{ runner.temp }}/srifyy-release.jks"
+          test -s "${{ runner.temp }}/srifyy-release.jks"
+
+      - name: Set up JDK 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      - name: Install Android SDK platform 37
+        run: yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install "platforms;android-37.0" "build-tools;36.0.0" > /dev/null
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: Run JVM unit tests and build signed release APK
+        env:
+          SIGNING_STORE_FILE: ${{ runner.temp }}/srifyy-release.jks
+          SIGNING_STORE_PASSWORD: ${{ secrets.SIGNING_STORE_PASSWORD }}
+          SIGNING_KEY_ALIAS: ${{ secrets.SIGNING_KEY_ALIAS }}
+          SIGNING_KEY_PASSWORD: ${{ secrets.SIGNING_KEY_PASSWORD }}
+          SPOTIFEUR_GOOGLE_WEB_CLIENT_ID: ${{ secrets.SPOTIFEUR_GOOGLE_WEB_CLIENT_ID }}
+        run: ./gradlew --no-daemon -PnativeRuntime=false :app:testDebugUnitTest :app:assembleRelease
+
+      - name: Prepare APK, SHA-256 checksum, and release metadata
+        shell: bash
+        env:
+          TAG: ${{ steps.meta.outputs.tag }}
+          VERSION_NAME: ${{ steps.meta.outputs.version_name }}
+          VERSION_CODE: ${{ steps.meta.outputs.version_code }}
+          APK_NAME: ${{ steps.meta.outputs.apk_name }}
+          MANDATORY_INPUT: ${{ github.event.inputs.mandatory || 'false' }}
+          NOTES_INPUT: ${{ github.event.inputs.release_notes || '' }}
+          REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          mkdir -p dist
+          SOURCE_APK="app/build/outputs/apk/release/app-release.apk"
+          if [[ ! -f "$SOURCE_APK" ]]; then
+            echo "Expected signed release APK at $SOURCE_APK" >&2
+            exit 1
+          fi
+          cp "$SOURCE_APK" "dist/${APK_NAME}"
+          "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify "dist/${APK_NAME}"
+
+          (cd dist && sha256sum "${APK_NAME}" > "${APK_NAME}.sha256")
+          export SHA256_HEX="$(awk '{print $1}' "dist/${APK_NAME}.sha256")"
+
+          python3 - <<'PY' > dist/srifyy-release.json
+          import json, os, subprocess
+
+          tag = os.environ["TAG"]
+          version_name = os.environ["VERSION_NAME"]
+          version_code = int(os.environ["VERSION_CODE"])
+          apk_name = os.environ["APK_NAME"]
+          sha256 = os.environ["SHA256_HEX"]
+          mandatory = os.environ["MANDATORY_INPUT"].lower() == "true"
+          notes = os.environ["NOTES_INPUT"].strip()
+          repo = os.environ["REPO"]
+
+          if not notes:
+              prev = subprocess.run(
+                  ["git", "describe", "--tags", "--abbrev=0", f"{tag}^"],
+                  capture_output=True, text=True
+              )
+              rev_range = f"{prev.stdout.strip()}..{tag}" if prev.returncode == 0 and prev.stdout.strip() else tag
+              log = subprocess.run(
+                  ["git", "log", rev_range, "--pretty=format:- %s", "--no-merges", "-n", "30"],
+                  capture_output=True, text=True
+              )
+              notes = log.stdout.strip() or f"Release {tag}"
+
+          payload = {
+              "versionName": version_name,
+              "versionCode": version_code,
+              "tag": tag,
+              "apkAssetName": apk_name,
+              "apkDownloadUrl": f"https://github.com/{repo}/releases/download/{tag}/{apk_name}",
+              "sha256": sha256,
+              "releaseNotes": notes,
+              "mandatory": mandatory,
+          }
+          print(json.dumps(payload, indent=2))
+          PY
+
+      - name: Create GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ steps.meta.outputs.tag }}
+          name: SRIFYY ${{ steps.meta.outputs.tag }}
+          generate_release_notes: true
+          draft: false
+          prerelease: false
+          files: |
+            dist/${{ steps.meta.outputs.apk_name }}
+            dist/${{ steps.meta.outputs.apk_name }}.sha256
+            dist/srifyy-release.json

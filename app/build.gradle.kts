@@ -1,5 +1,6 @@
 import java.security.DigestInputStream
 import java.security.MessageDigest
+import java.util.Properties
 import java.util.zip.ZipFile
 import java.util.zip.ZipOutputStream
 import java.util.zip.ZipEntry
@@ -10,7 +11,23 @@ plugins {
     id("org.jetbrains.kotlin.plugin.serialization")
 }
 
+val localProperties = Properties().apply {
+    val file = rootProject.file("local.properties")
+    if (file.isFile) file.inputStream().use { load(it) }
+}
 val nativeRuntime = providers.gradleProperty("nativeRuntime").map(String::toBoolean).getOrElse(true)
+val googleWebClientId = (System.getenv("SPOTIFEUR_GOOGLE_WEB_CLIENT_ID")?.takeIf { it.isNotBlank() }
+    ?: providers.gradleProperty("spotifeurGoogleWebClientId").orNull?.takeIf { it.isNotBlank() }
+    ?: localProperties.getProperty("spotifeurGoogleWebClientId")?.takeIf { it.isNotBlank() }
+    ?: "")
+    .replace("\\", "\\\\")
+    .replace("\"", "\\\"")
+
+val appVersionCode = providers.gradleProperty("srifyyVersionCode").map(String::toInt).getOrElse(24)
+val appVersionName = providers.gradleProperty("srifyyVersionName").getOrElse("1.7.0")
+val signingStoreFile = (System.getenv("SIGNING_STORE_FILE")?.takeIf { it.isNotBlank() }
+    ?: providers.gradleProperty("spotifeurSigningStoreFile").orNull?.takeIf { it.isNotBlank() })
+    ?.let(::file)
 
 android {
     namespace = "fr.spotifeur"
@@ -21,11 +38,33 @@ android {
         applicationId = providers.gradleProperty("spotifeurTestApplicationId").getOrElse("fr.spotifeur")
         minSdk = 26
         targetSdk = 36
-        versionCode = 23
-        versionName = "1.6.0"
+        versionCode = appVersionCode
+        versionName = appVersionName
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         buildConfigField("boolean", "NATIVE_RUNTIME", nativeRuntime.toString())
         buildConfigField("boolean", "FORCE_OFFLINE", project.hasProperty("spotifeurNoInternet").toString())
+        buildConfigField("String", "GOOGLE_WEB_CLIENT_ID", "\"$googleWebClientId\"")
+    }
+
+    signingConfigs {
+        create("release") {
+            if (signingStoreFile != null && signingStoreFile.isFile) {
+                storeFile = signingStoreFile
+                storePassword = System.getenv("SIGNING_STORE_PASSWORD")
+                    ?: providers.gradleProperty("spotifeurSigningStorePassword").orNull
+                keyAlias = System.getenv("SIGNING_KEY_ALIAS")
+                    ?: providers.gradleProperty("spotifeurSigningKeyAlias").orNull
+                keyPassword = System.getenv("SIGNING_KEY_PASSWORD")
+                    ?: providers.gradleProperty("spotifeurSigningKeyPassword").orNull
+            }
+        }
+    }
+
+    buildTypes {
+        getByName("release") {
+            isMinifyEnabled = false
+            signingConfig = signingConfigs.getByName("release").takeIf { it.storeFile != null }
+        }
     }
 
     buildFeatures {
@@ -86,6 +125,9 @@ dependencies {
     implementation("androidx.media3:media3-database:1.11.1")
     implementation("org.jetbrains.kotlinx:kotlinx-serialization-json:1.9.0")
     implementation("androidx.datastore:datastore-preferences:1.1.7")
+    implementation("androidx.credentials:credentials:1.6.0")
+    implementation("androidx.credentials:credentials-play-services-auth:1.6.0")
+    implementation("com.google.android.libraries.identity.googleid:googleid:1.2.0")
     testImplementation("junit:junit:4.13.2")
     testImplementation("org.json:json:20250517")
     androidTestImplementation("androidx.test:runner:1.7.0")

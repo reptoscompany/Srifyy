@@ -1,14 +1,22 @@
 package fr.spotifeur.presentation.components
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.animateColor
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.MutableTransitionState
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.updateTransition
+import androidx.compose.animation.fadeIn
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -16,6 +24,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.selection.selectable
@@ -25,12 +34,12 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.ArrowDownward
 import androidx.compose.material.icons.rounded.Check
-import androidx.compose.material3.BottomSheetDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.RadioButton
+import androidx.compose.material3.RadioButtonDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
@@ -56,7 +65,14 @@ import androidx.compose.ui.unit.Dp
 import fr.spotifeur.R
 import fr.spotifeur.data.model.SortDirection
 import fr.spotifeur.data.model.SortOption
-import fr.spotifeur.ui.theme.GoogleSansRounded
+import fr.spotifeur.ui.glass.GlassMotionSpecs
+import fr.spotifeur.ui.glass.GlassMotionSprings
+import fr.spotifeur.ui.glass.GlassShapes
+import fr.spotifeur.ui.glass.GlassTokens
+import fr.spotifeur.ui.glass.GlassTypography
+import fr.spotifeur.ui.glass.LocalGlassMotion
+import fr.spotifeur.ui.glass.glassPressScale
+import fr.spotifeur.ui.glass.rememberGlassBlurEnabled
 import racra.compose.smooth_corner_rect_library.AbsoluteSmoothCornerShape
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -78,41 +94,61 @@ fun LibrarySortBottomSheet(
     extraContent: (@Composable () -> Unit)? = null
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val blurEnabled = rememberGlassBlurEnabled()
+    val motion = LocalGlassMotion.current
+    val contentVisible = remember { MutableTransitionState(motion.reducedMotion).apply { targetState = true } }
 
-    val selectedColor = MaterialTheme.colorScheme.secondaryContainer
-    val unselectedColor = MaterialTheme.colorScheme.surfaceContainerLow
+    val selectedColor = GlassTokens.FillAccentFallback
+    val unselectedColor = GlassTokens.FillSubtleFallback
 
     // Animate background color
     val boxBackgroundColor by animateColorAsState(
-        targetValue = if (viewToggleChecked) MaterialTheme.colorScheme.tertiary else unselectedColor,
+        targetValue = if (viewToggleChecked) GlassTokens.FillAccentFallback else unselectedColor,
+        animationSpec = motion.spec(GlassMotionSpecs.FastColor),
         label = "boxBackgroundColorAnimation"
     )
 
     // Animate corner radius
     val boxCornerRadius by animateDpAsState(
         targetValue = if (viewToggleChecked) 18.dp else 50.dp,
+        animationSpec = motion.spec(GlassMotionSpecs.FastDp),
         label = "boxCornerRadiusAnimation"
     )
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
-        dragHandle = { BottomSheetDefaults.DragHandle() },
-        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-        tonalElevation = 8.dp
+        shape = GlassShapes.sheetTop,
+        dragHandle = {
+            Box(
+                modifier = Modifier
+                    .padding(top = 12.dp, bottom = 8.dp)
+                    .size(width = 38.dp, height = 4.dp)
+                    .clip(GlassShapes.pill)
+                    .background(Color.White.copy(alpha = 0.28f))
+            )
+        },
+        containerColor = if (blurEnabled) GlassTokens.FillSheet else GlassTokens.FillSheetFallback,
+        contentColor = GlassTokens.TextPrimary,
+        scrimColor = GlassTokens.OverlayScrim,
     ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 24.dp, vertical = 0.dp)
-                .selectableGroup(),
-            verticalArrangement = Arrangement.spacedBy(2.dp)
+        AnimatedVisibility(
+            visibleState = contentVisible,
+            enter = if (motion.reducedMotion) EnterTransition.None else fadeIn(motion.spec(GlassMotionSpecs.FastFloat)),
+            exit = ExitTransition.None,
         ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .navigationBarsPadding()
+                    .padding(horizontal = 24.dp, vertical = 0.dp)
+                    .selectableGroup(),
+                verticalArrangement = Arrangement.spacedBy(2.dp)
+            ) {
             Text(
                 text = title,
-                style = MaterialTheme.typography.headlineMedium,
-                fontFamily = GoogleSansRounded,
-                fontWeight = FontWeight.Bold,
+                style = GlassTypography.sheetTitle,
+                color = GlassTokens.TextPrimary,
                 modifier = Modifier.padding(start = 2.dp, top = 0.dp, bottom = 16.dp)
             )
 
@@ -164,15 +200,7 @@ fun LibrarySortBottomSheet(
             }
 
             Column(
-                modifier = Modifier
-                    .clip(
-                        shape = RoundedCornerShape(
-                            topStart = 20.dp,
-                            topEnd = 20.dp,
-                            bottomStart = 20.dp,
-                            bottomEnd = 20.dp
-                        )
-                    ),
+                modifier = Modifier.clip(GlassShapes.lg),
                 verticalArrangement = Arrangement.spacedBy(4.dp)
             ) {
                 methodOptions.forEach { option ->
@@ -182,19 +210,15 @@ fun LibrarySortBottomSheet(
                     }
 
                     Surface(
-                        //shape = MaterialTheme.shapes.extraLarge,
                         color = containerColor,
+                        shape = RoundedCornerShape(10.dp),
+                        border = BorderStroke(
+                            width = if (isSelected) 1.dp else 0.75.dp,
+                            brush = if (isSelected) GlassTokens.VioletBorderBrush else GlassTokens.SubtleBorderBrush,
+                        ),
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(vertical = 0.dp)
-                            .clip(
-                                shape = RoundedCornerShape(
-                                    topStart = 8.dp,
-                                    topEnd = 8.dp,
-                                    bottomStart = 8.dp,
-                                    bottomEnd = 8.dp
-                                )
-                            )
+                            .clip(RoundedCornerShape(10.dp))
                             .selectable(
                                 selected = isSelected,
                                 onClick = {
@@ -214,11 +238,15 @@ fun LibrarySortBottomSheet(
                             Text(
                                 text = stringResource(option.methodLabelRes),
                                 style = MaterialTheme.typography.bodyLarge,
-                                color = if (isSelected) MaterialTheme.colorScheme.onSecondaryContainer else MaterialTheme.colorScheme.onSurface
+                                color = if (isSelected) GlassTokens.TextPrimary else GlassTokens.TextSecondary
                             )
                             RadioButton(
                                 selected = isSelected,
-                                onClick = null
+                                onClick = null,
+                                colors = RadioButtonDefaults.colors(
+                                    selectedColor = GlassTokens.VioletHighlight,
+                                    unselectedColor = GlassTokens.TextSecondary,
+                                )
                             )
                         }
                     }
@@ -229,9 +257,8 @@ fun LibrarySortBottomSheet(
                 Spacer(modifier = Modifier.height(12.dp))
                 Text(
                     text = viewSectionTitle,
-                    style = MaterialTheme.typography.headlineSmall,
-                    fontFamily = GoogleSansRounded,
-                    fontWeight = FontWeight.Bold,
+                    style = GlassTypography.sectionTitle,
+                    color = GlassTokens.TextPrimary,
                     modifier = Modifier.padding(start = 2.dp, top = 8.dp, bottom = 8.dp)
                 )
 
@@ -252,9 +279,8 @@ fun LibrarySortBottomSheet(
                 Spacer(modifier = Modifier.height(12.dp))
                 Text(
                     text = stringResource(R.string.library_sort_source),
-                    style = MaterialTheme.typography.headlineSmall,
-                    fontFamily = GoogleSansRounded,
-                    fontWeight = FontWeight.Bold,
+                    style = GlassTypography.sectionTitle,
+                    color = GlassTokens.TextPrimary,
                     modifier = Modifier.padding(start = 2.dp, top = 8.dp, bottom = 8.dp)
                 )
                 sourceToggleContent()
@@ -266,6 +292,7 @@ fun LibrarySortBottomSheet(
             }
 
             Spacer(modifier = Modifier.height(16.dp))
+        }
         }
     }
 }
@@ -279,73 +306,62 @@ private fun LibrarySheetSortDirectionCard(
     enabled: Boolean,
     onClick: () -> Unit
 ) {
+    val motion = LocalGlassMotion.current
     val transition = updateTransition(
         targetState = isDescending,
         label = "sortDirectionTransition"
     )
+    val colorSpec = motion.spec(GlassMotionSpecs.FastColor)
     val containerColor by transition.animateColor(
-        transitionSpec = {
-            spring(
-                dampingRatio = 0.82f,
-                stiffness = Spring.StiffnessMediumLow
-            )
-        },
+        transitionSpec = { colorSpec },
         label = "sortDirectionContainerColor"
     ) { descending ->
         when {
-            !enabled -> MaterialTheme.colorScheme.surfaceContainerLow
-            descending -> MaterialTheme.colorScheme.tertiaryContainer
-            else -> MaterialTheme.colorScheme.primaryContainer
+            !enabled -> GlassTokens.FillSubtleFallback
+            descending -> GlassTokens.FillAccentFallback
+            else -> GlassTokens.FillStandardFallback
         }
     }
     val contentColor by transition.animateColor(
-        transitionSpec = {
-            spring(
-                dampingRatio = 0.86f,
-                stiffness = Spring.StiffnessMediumLow
-            )
-        },
+        transitionSpec = { colorSpec },
         label = "sortDirectionContentColor"
     ) { descending ->
         when {
-            !enabled -> MaterialTheme.colorScheme.onSurfaceVariant
-            descending -> MaterialTheme.colorScheme.onTertiaryContainer
-            else -> MaterialTheme.colorScheme.onPrimaryContainer
+            !enabled -> GlassTokens.TextMuted
+            descending -> GlassTokens.VioletHighlight
+            else -> GlassTokens.TextPrimary
         }
     }
     val iconContainerColor by animateColorAsState(
-        targetValue = contentColor.copy(alpha = if (enabled) 0.16f else 0.1f),
+        targetValue = if (enabled) GlassTokens.FillAccentFallback else Color.White.copy(alpha = 0.08f),
+        animationSpec = colorSpec,
         label = "sortDirectionIconContainerColor"
     )
     val iconRotation by transition.animateFloat(
-        transitionSpec = {
-            spring(
-                dampingRatio = 0.7f,
-                stiffness = Spring.StiffnessLow
-            )
-        },
+        transitionSpec = { motion.spec(GlassMotionSprings.standard()) },
         label = "sortDirectionIconRotation"
     ) { descending ->
         if (descending) 0f else 180f
     }
     val iconScale by transition.animateFloat(
-        transitionSpec = {
-            spring(
-                dampingRatio = 0.62f,
-                stiffness = Spring.StiffnessMediumLow
-            )
-        },
+        transitionSpec = { motion.spec(GlassMotionSprings.snappy()) },
         label = "sortDirectionIconScale"
     ) { descending ->
-        if (descending) 1f else 1.08f
+        if (descending || motion.reducedMotion) 1f else 1.06f
     }
 
+    val shape = AbsoluteSmoothCornerShape(18.dp, 60)
     Box(
         modifier = modifier
             .fillMaxWidth()
             .alpha(if (enabled) 1f else 0.72f)
-            .clip(AbsoluteSmoothCornerShape(18.dp, 60))
+            .clip(shape)
             .background(containerColor)
+            .border(
+                width = 1.dp,
+                brush = if (enabled && isDescending) GlassTokens.VioletBorderBrush else GlassTokens.SpecularBorderBrush,
+                shape = shape,
+            )
             .clickable(enabled = enabled, onClick = onClick)
     ) {
         Row(
@@ -403,23 +419,27 @@ internal fun LibrarySheetToggleCard(
     boxCornerRadius: Dp,
     onCheckedChange: (Boolean) -> Unit
 ) {
+    val toggleShape = AbsoluteSmoothCornerShape(
+        cornerRadiusBL = boxCornerRadius,
+        smoothnessAsPercentBR = 60,
+        cornerRadiusTR = boxCornerRadius,
+        smoothnessAsPercentTL = 60,
+        cornerRadiusTL = boxCornerRadius,
+        smoothnessAsPercentBL = 60,
+        cornerRadiusBR = boxCornerRadius,
+        smoothnessAsPercentTR = 60
+    )
     Box(
         modifier = Modifier
             .fillMaxWidth()
             .padding(horizontal = 0.dp)
-            .clip(
-                AbsoluteSmoothCornerShape(
-                    cornerRadiusBL = boxCornerRadius,
-                    smoothnessAsPercentBR = 60,
-                    cornerRadiusTR = boxCornerRadius,
-                    smoothnessAsPercentTL = 60,
-                    cornerRadiusTL = boxCornerRadius,
-                    smoothnessAsPercentBL = 60,
-                    cornerRadiusBR = boxCornerRadius,
-                    smoothnessAsPercentTR = 60
-                )
+            .clip(toggleShape)
+            .background(color = if (checked) GlassTokens.FillAccentFallback else boxBackgroundColor)
+            .border(
+                width = 1.dp,
+                brush = if (checked) GlassTokens.VioletBorderBrush else GlassTokens.SubtleBorderBrush,
+                shape = toggleShape,
             )
-            .background(color = boxBackgroundColor)
             .clickable(onClick = { onCheckedChange(!checked) })
     ) {
         Row(
@@ -434,24 +454,24 @@ internal fun LibrarySheetToggleCard(
                     .weight(1f)
                     .padding(start = 6.dp, end = 8.dp),
                 style = MaterialTheme.typography.bodyLarge,
-                color = if (checked) MaterialTheme.colorScheme.onTertiary else MaterialTheme.colorScheme.onSurface
+                color = GlassTokens.TextPrimary
             )
             Switch(
                 checked = checked,
                 onCheckedChange = onCheckedChange,
                 colors = SwitchDefaults.colors(
-                    checkedThumbColor = MaterialTheme.colorScheme.onTertiary,
-                    checkedTrackColor = MaterialTheme.colorScheme.onTertiaryContainer,
-                    checkedIconColor = MaterialTheme.colorScheme.onTertiaryContainer,
-                    uncheckedThumbColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                    uncheckedTrackColor = MaterialTheme.colorScheme.surfaceVariant
+                    checkedThumbColor = GlassTokens.TextOnAccent,
+                    checkedTrackColor = GlassTokens.VioletPrimary,
+                    checkedIconColor = GlassTokens.VioletPrimary,
+                    uncheckedThumbColor = GlassTokens.TextSecondary,
+                    uncheckedTrackColor = Color.White.copy(alpha = 0.14f),
+                    uncheckedBorderColor = Color.White.copy(alpha = 0.24f),
                 ),
                 thumbContent = if (checked) {
                     {
                         Icon(
                             imageVector = Icons.Rounded.Check,
                             contentDescription = stringResource(R.string.library_sort_cd_switch_on),
-                            //tint = MaterialTheme.colorScheme.onTertiaryContainer,
                             modifier = Modifier.size(SwitchDefaults.IconSize),
                         )
                     }
@@ -472,36 +492,80 @@ fun PlaylistSortBottomSheet(
     onDismiss: () -> Unit,
     onSelected: (fr.spotifeur.presentation.viewmodel.PlaylistSort) -> Unit,
 ) {
+    val blurEnabled = rememberGlassBlurEnabled()
+    val motion = LocalGlassMotion.current
+    val contentVisible = remember { MutableTransitionState(motion.reducedMotion).apply { targetState = true } }
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
-        dragHandle = { BottomSheetDefaults.DragHandle() },
-        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-        tonalElevation = 8.dp
+        shape = GlassShapes.sheetTop,
+        dragHandle = {
+            Box(
+                modifier = Modifier
+                    .padding(top = 12.dp, bottom = 8.dp)
+                    .size(width = 38.dp, height = 4.dp)
+                    .clip(GlassShapes.pill)
+                    .background(Color.White.copy(alpha = 0.28f))
+            )
+        },
+        containerColor = if (blurEnabled) GlassTokens.FillSheet else GlassTokens.FillSheetFallback,
+        contentColor = GlassTokens.TextPrimary,
+        scrimColor = GlassTokens.OverlayScrim,
     ) {
+        AnimatedVisibility(
+            visibleState = contentVisible,
+            enter = if (motion.reducedMotion) EnterTransition.None else fadeIn(motion.spec(GlassMotionSpecs.FastFloat)),
+            exit = ExitTransition.None,
+        ) {
         Column(
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 24.dp).selectableGroup(),
+            modifier = Modifier
+                .fillMaxWidth()
+                .navigationBarsPadding()
+                .padding(horizontal = 24.dp)
+                .selectableGroup(),
             verticalArrangement = Arrangement.spacedBy(2.dp)
         ) {
             Text(
                 text = stringResource(R.string.playlist_sort),
-                style = MaterialTheme.typography.headlineMedium,
-                fontFamily = GoogleSansRounded,
-                fontWeight = FontWeight.Bold,
+                style = GlassTypography.sheetTitle,
+                color = GlassTokens.TextPrimary,
                 modifier = Modifier.padding(start = 2.dp, bottom = 16.dp)
             )
             Column(
-                modifier = Modifier.clip(RoundedCornerShape(20.dp)),
+                modifier = Modifier.clip(GlassShapes.lg),
                 verticalArrangement = Arrangement.spacedBy(4.dp)
             ) {
                 options.forEach { (option, label) ->
                     val isSelected = option == selected
+                    val rowInteraction = remember { MutableInteractionSource() }
+                    val rowColor by animateColorAsState(
+                        targetValue = if (isSelected) GlassTokens.FillAccentFallback else GlassTokens.FillSubtleFallback,
+                        animationSpec = motion.spec(GlassMotionSpecs.FastColor),
+                        label = "playlistSortRowColor",
+                    )
+                    val labelColor by animateColorAsState(
+                        targetValue = if (isSelected) GlassTokens.TextPrimary else GlassTokens.TextSecondary,
+                        animationSpec = motion.spec(GlassMotionSpecs.FastColor),
+                        label = "playlistSortLabelColor",
+                    )
                     Surface(
-                        color = if (isSelected) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surfaceContainerLow,
+                        color = rowColor,
+                        shape = RoundedCornerShape(10.dp),
+                        border = BorderStroke(
+                            width = if (isSelected) 1.dp else 0.75.dp,
+                            brush = if (isSelected) GlassTokens.VioletBorderBrush else GlassTokens.SubtleBorderBrush,
+                        ),
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clip(RoundedCornerShape(8.dp))
-                            .selectable(selected = isSelected, onClick = { onSelected(option) }, role = Role.RadioButton)
+                            .glassPressScale(rowInteraction)
+                            .clip(RoundedCornerShape(10.dp))
+                            .selectable(
+                                selected = isSelected,
+                                interactionSource = rowInteraction,
+                                indication = null,
+                                onClick = { onSelected(option) },
+                                role = Role.RadioButton,
+                            )
                             .semantics { this.selected = isSelected }
                     ) {
                         Row(
@@ -512,14 +576,22 @@ fun PlaylistSortBottomSheet(
                             Text(
                                 text = stringResource(label),
                                 style = MaterialTheme.typography.bodyLarge,
-                                color = if (isSelected) MaterialTheme.colorScheme.onSecondaryContainer else MaterialTheme.colorScheme.onSurface
+                                color = labelColor
                             )
-                            RadioButton(selected = isSelected, onClick = null)
+                            RadioButton(
+                                selected = isSelected,
+                                onClick = null,
+                                colors = RadioButtonDefaults.colors(
+                                    selectedColor = GlassTokens.VioletHighlight,
+                                    unselectedColor = GlassTokens.TextSecondary,
+                                )
+                            )
                         }
                     }
                 }
             }
             Spacer(modifier = Modifier.height(16.dp))
+        }
         }
     }
 }

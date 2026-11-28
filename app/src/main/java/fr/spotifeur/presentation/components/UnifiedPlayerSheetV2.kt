@@ -23,7 +23,6 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
-import androidx.compose.material3.MotionScheme
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -38,10 +37,13 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
-import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.graphics.drawOutline
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.util.VelocityTracker
@@ -85,7 +87,14 @@ import fr.spotifeur.presentation.components.scoped.rememberSheetVisualState
 import fr.spotifeur.presentation.viewmodel.PlayerSheetState
 import fr.spotifeur.presentation.viewmodel.PlayerViewModel
 import fr.spotifeur.presentation.viewmodel.StablePlayerState
+import fr.spotifeur.ui.glass.GlassMotionSpecs
+import fr.spotifeur.ui.glass.GlassMotionSprings
+import fr.spotifeur.ui.glass.GlassTier
+import fr.spotifeur.ui.glass.GlassTokens
+import fr.spotifeur.ui.glass.LocalGlassMotion
+import fr.spotifeur.ui.glass.rememberGlassBlurEnabled
 import fr.spotifeur.ui.theme.LocalSpotifeurDarkTheme
+import androidx.compose.ui.graphics.lerp as lerpColor
 import kotlinx.collections.immutable.persistentListOf
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
@@ -199,8 +208,8 @@ fun UnifiedPlayerSheetV2(
     }
     val visualOvershootScaleY = remember { Animatable(1f) }
     val initialFullPlayerOffsetY = remember(density) { with(density) { 24.dp.toPx() } }
-    val motionScheme = remember { MotionScheme.expressive() }
-    val sheetAnimationSpec = remember { motionScheme.defaultSpatialSpec<Float>() }
+    val motion = LocalGlassMotion.current
+    val sheetAnimationSpec = remember(motion) { motion.spec(GlassMotionSprings.smooth<Float>()) }
     val sheetAnimationMutex = remember { MutatorMutex() }
     val sheetExpandedTargetY = 0f
     val initialY =
@@ -288,7 +297,7 @@ fun UnifiedPlayerSheetV2(
             animatePlayerSheet(targetExpanded = targetExpanded)
         }
  
-        if (showPlayerContentArea) {
+        if (showPlayerContentArea && !motion.reducedMotion) {
             scope.launch {
                 if (targetExpanded) {
                     visualOvershootScaleY.snapTo(1f)
@@ -305,10 +314,7 @@ fun UnifiedPlayerSheetV2(
                     visualOvershootScaleY.snapTo(0.96f)
                     visualOvershootScaleY.animateTo(
                         targetValue = 1f,
-                        animationSpec = spring(
-                            dampingRatio = Spring.DampingRatioMediumBouncy,
-                            stiffness = Spring.StiffnessLow
-                        )
+                        animationSpec = motion.spec(GlassMotionSprings.standard())
                     )
                 } else {
                     visualOvershootScaleY.snapTo(1f)
@@ -492,23 +498,30 @@ fun UnifiedPlayerSheetV2(
             endY = playerAreaGlowEndPx
         )
     }
-    // Elevation is only visible in the mini/collapsed state (expansion < 0.18).
-    // miniReadyAlpha fades the shadow in during the initial song-appear animation.
-    val isDragging = sheetBackAndDragState.isDragging
-    val visualCardShadowElevation by remember(showQueueSheet, miniReadyAlpha, isDragging) {
-        derivedStateOf {
-            if (
-                showQueueSheet ||
-                isDragging ||
-                playerContentExpansionFraction.isRunning ||
-                playerContentExpansionFraction.value > 0.18f
-            ) {
-                0.dp
-            } else {
-                (3f * miniReadyAlpha).dp
-            }
-        }
+    val blurEnabled = rememberGlassBlurEnabled()
+    val miniGlassFill = GlassTokens.fillFor(GlassTier.Elevated, blurEnabled)
+    val miniGlowColor = miniPlayerScheme.primary.takeIf { it != Color.Transparent && it != Color.Unspecified }
+        ?: GlassTokens.VioletGlow
+    // Full-player atmospheric obsidian backdrop with subtle artwork-derived top glow.
+    val artworkAmbientColor = albumColorScheme.primary.takeIf { it != Color.Transparent && it != Color.Unspecified }
+        ?: GlassTokens.VioletGlow
+    val fullTopAtmosphere = remember(artworkAmbientColor) {
+        lerpColor(GlassTokens.CanvasObsidian, artworkAmbientColor, 0.24f)
     }
+    val fullMidAtmosphere = remember(artworkAmbientColor) {
+        lerpColor(GlassTokens.CanvasBlack, artworkAmbientColor, 0.08f)
+    }
+    val fullPlayerBackdropBrush = remember(fullTopAtmosphere, fullMidAtmosphere, containerHeight) {
+        Brush.verticalGradient(
+            colorStops = arrayOf(
+                0.0f to fullTopAtmosphere,
+                0.46f to fullMidAtmosphere,
+                0.85f to GlassTokens.CanvasBlack,
+                1.0f to GlassTokens.CanvasBlack,
+            )
+        )
+    }
+    val isDragging = sheetBackAndDragState.isDragging
 
     val sheetInteractionState = rememberSheetInteractionState(
         scope = scope,
@@ -549,7 +562,7 @@ fun UnifiedPlayerSheetV2(
         currentSheetContentState,
         infrequentPlayerState.currentSong?.title
     ) {
-        "Lecteur Spotifeur ${currentSheetContentState.name.lowercase()} " +
+        "Lecteur SRIFYY ${currentSheetContentState.name.lowercase()} " +
             (infrequentPlayerState.currentSong?.title ?: "")
     }
 
@@ -620,21 +633,53 @@ fun UnifiedPlayerSheetV2(
                                     placeable.placeRelative(startPaddingPx, 0)
                                 }
                             }
-                            // Always apply Modifier.shadow with the dynamic elevation
-                            // (0.dp renders nothing). Keeping the modifier chain
-                            // structurally stable avoids the costly relayout/redraw
-                            // restructure when the elevation crosses 0.dp during
-                            // expand/collapse or right after play/pause.
-                            .shadow(
-                                elevation = visualCardShadowElevation,
-                                shape = sheetInteractionState.playerShadowShape,
-                                clip = false
-                            )
-                            .background(
-                                brush = playerAreaBrush,
-                                shape = sheetInteractionState.playerShadowShape
-                            )
                             .clip(sheetInteractionState.playerShadowShape)
+                            .drawWithContent {
+                                val fraction = playerContentExpansionFraction.value.coerceIn(0f, 1f)
+                                val miniWeight = (1f - fraction * 2.5f).coerceIn(0f, 1f)
+                                val fullWeight = (fraction * 2f).coerceIn(0f, 1f)
+                                if (fullWeight > 0f) {
+                                    drawRect(brush = fullPlayerBackdropBrush, alpha = fullWeight)
+                                    drawRect(
+                                        brush = Brush.radialGradient(
+                                            colors = listOf(
+                                                artworkAmbientColor.copy(alpha = 0.22f * fullWeight),
+                                                GlassTokens.AuraPrimary.copy(alpha = 0.14f * fullWeight),
+                                                Color.Transparent,
+                                            ),
+                                            center = Offset(size.width * 0.5f, size.height * 0.28f),
+                                            radius = (size.width * 0.85f).coerceAtLeast(1f),
+                                        )
+                                    )
+                                }
+                                if (miniWeight > 0f) {
+                                    drawRect(color = miniGlassFill, alpha = miniWeight)
+                                    drawRect(
+                                        brush = Brush.radialGradient(
+                                            colors = listOf(
+                                                miniGlowColor.copy(alpha = 0.20f * miniWeight),
+                                                Color.Transparent,
+                                            ),
+                                            center = Offset(size.height * 0.65f, size.height * 0.5f),
+                                            radius = size.height * 2.2f,
+                                        )
+                                    )
+                                    drawRect(brush = GlassTokens.SpecularSheenBrush, alpha = miniWeight)
+                                }
+                                drawContent()
+                                if (miniWeight > 0f) {
+                                    drawOutline(
+                                        outline = sheetInteractionState.playerShadowShape.createOutline(
+                                            size,
+                                            layoutDirection,
+                                            this,
+                                        ),
+                                        brush = GlassTokens.SpecularBorderBrush,
+                                        alpha = miniWeight,
+                                        style = Stroke(width = 1.dp.toPx()),
+                                    )
+                                }
+                            }
                             // innerLayout:
                             // Measures the actual player content with full screen height targetContentHeightPx
                             // so that it can render correctly, while reporting targetHeightPx to the outer
@@ -749,7 +794,7 @@ fun UnifiedPlayerSheetV2(
                             launch {
                                 queuePredictiveBackProgress.animateTo(
                                     targetValue = 0f,
-                                    animationSpec = tween(ANIMATION_DURATION_MS)
+                                    animationSpec = motion.spec(GlassMotionSpecs.StandardFloat)
                                 )
                                 queuePredictiveBackSwipeEdge = null
                             }
@@ -758,7 +803,7 @@ fun UnifiedPlayerSheetV2(
                         scope.launch {
                             queuePredictiveBackProgress.animateTo(
                                 targetValue = 0f,
-                                animationSpec = tween(ANIMATION_DURATION_MS)
+                                animationSpec = motion.spec(GlassMotionSpecs.StandardFloat)
                             )
                             queuePredictiveBackSwipeEdge = null
                         }

@@ -33,10 +33,22 @@ internal object YouTubeUris {
 
     fun isYouTube(uri: Uri?): Boolean = uri?.scheme == SCHEME
 
+    fun shouldRouteSpotifyTrackToYouTube(spotifySignedIn: Boolean, nativeAudioAvailable: Boolean): Boolean =
+        !spotifySignedIn || !nativeAudioAvailable
+
     /** The address that plays [track] from YouTube Music, or null when it plays another way. */
-    fun of(track: Music, spotifySignedIn: Boolean): Uri? {
+    fun of(
+        track: Music,
+        spotifySignedIn: Boolean,
+        nativeAudioAvailable: Boolean = fr.spotifeur.BuildConfig.NATIVE_RUNTIME,
+    ): Uri? {
         track.youTubeVideoId?.let { return Uri.parse("$SCHEME://track/$it") }
-        if (spotifySignedIn || track.isLocalTrack || !track.id.startsWith("spotify:track:")) return null
+        // Spotify HLS Widevine mode 1 (used without the native engine) plays ~10 s of clear lead-in
+        // and then decodes encrypted frames into silence; route to YouTube Music matching unless
+        // the native mode 4 runtime is available.
+        if (!shouldRouteSpotifyTrackToYouTube(spotifySignedIn, nativeAudioAvailable) ||
+            track.isLocalTrack || !track.id.startsWith("spotify:track:")
+        ) return null
         return Uri.Builder().scheme(SCHEME).authority("match").appendPath(track.id)
             .appendQueryParameter("title", track.title).appendQueryParameter("artists", track.subtitle)
             .appendQueryParameter("duration", track.durationMs.toString()).appendQueryParameter("album", track.album)

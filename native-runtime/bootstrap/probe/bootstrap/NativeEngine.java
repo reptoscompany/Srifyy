@@ -43,8 +43,12 @@ public final class NativeEngine implements AutoCloseable {
                     .newInstance("POST","sp://esperanto/"+service+"/"+method,body);
                 Class<?> callbackType=cls("com.spotify.cosmos.cosmos.ResolveCallback");
                 Object callback=java.lang.reflect.Proxy.newProxyInstance(callbackType.getClassLoader(),new Class<?>[]{callbackType},(proxy,called,args) -> {
-                    if(called.getName().equals("onError"))result.completeExceptionally((Throwable)args[0]);
-                    if(called.getName().equals("onResolved")) {
+                    String name=called.getName();
+                    if("hashCode".equals(name))return System.identityHashCode(proxy);
+                    if("equals".equals(name))return proxy==args[0];
+                    if("toString".equals(name))return "ResolveCallback";
+                    if("onError".equals(name))result.completeExceptionally((Throwable)args[0]);
+                    if("onResolved".equals(name)) {
                         int status=((Number)invoke(args[0],"getStatus")).intValue();
                         if(status>=200 && status<300)result.complete((byte[])invoke(args[0],"getBody"));
                         else result.completeExceptionally(new java.io.IOException("Native service status "+status));

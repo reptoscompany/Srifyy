@@ -1,7 +1,12 @@
 package fr.spotifeur.presentation.components
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
+import fr.spotifeur.ui.glass.GlassMotionSpecs
+import fr.spotifeur.ui.glass.GlassTokens
+import fr.spotifeur.ui.glass.LocalGlassMotion
+import fr.spotifeur.ui.glass.glassPressScale
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -79,25 +84,25 @@ fun LyricsFloatingToolbar(
     ) {
         val backInteractionSource = remember { MutableInteractionSource() }
         val isBackPressed by backInteractionSource.collectIsPressedAsState()
+        val motion = LocalGlassMotion.current
 
-        // Animate scale on press: shrinks on press, springs back on release.
+        // Animate scale on press: shrinks cleanly on press using GlassMotionSpecs without bounce.
         val backPressScale by animateFloatAsState(
-            targetValue = if (isBackPressed) 0.82f else 1f,
-            animationSpec = spring(
-                stiffness = Spring.StiffnessMedium,
-                dampingRatio = Spring.DampingRatioMediumBouncy
-            ),
+            targetValue = if (isBackPressed && !motion.reducedMotion) 0.88f else 1f,
+            animationSpec = motion.spec(GlassMotionSpecs.PressScale),
             label = "backPressScale"
         )
 
         IconButton(
-            modifier = Modifier.graphicsLayer {
-                // Combine press scale with predictive back gesture scale.
-                val gestureScale = lerp(1f, 0.7f, backProgressProvider())
-                val combined = backPressScale * gestureScale
-                scaleX = combined
-                scaleY = combined
-            },
+            modifier = Modifier
+                .graphicsLayer {
+                    // Combine press scale with predictive back gesture scale.
+                    val gestureScale = lerp(1f, 0.7f, backProgressProvider())
+                    val combined = backPressScale * gestureScale
+                    scaleX = combined
+                    scaleY = combined
+                }
+                .border(1.dp, GlassTokens.SpecularBorderBrush, CircleShape),
             interactionSource = backInteractionSource,
             colors = IconButtonDefaults.iconButtonColors(
                 containerColor = backgroundColor,
@@ -129,6 +134,8 @@ fun LyricsFloatingToolbar(
                 activeContentColor = onAccentColor,
                 inactiveContentColor = onBackgroundColor,
                 activeCornerRadius = 50.dp,
+                borderBrush = GlassTokens.VioletBorderBrush,
+                inactiveBorderBrush = GlassTokens.SubtleBorderBrush,
                 onClick = { onShowSyncedLyricsChange(true) },
                 text = stringResource(R.string.lyrics_mode_synced),
                 maxLines = 2,
@@ -144,6 +151,8 @@ fun LyricsFloatingToolbar(
                 activeContentColor = onAccentColor,
                 inactiveContentColor = onBackgroundColor,
                 activeCornerRadius = 50.dp,
+                borderBrush = GlassTokens.VioletBorderBrush,
+                inactiveBorderBrush = GlassTokens.SubtleBorderBrush,
                 onClick = { onShowSyncedLyricsChange(false) },
                 text = stringResource(R.string.lyrics_mode_static),
                 maxLines = 2,
@@ -153,7 +162,12 @@ fun LyricsFloatingToolbar(
         
         Spacer(modifier = Modifier.width(8.dp))
 
+        val moreInteraction = remember { MutableInteractionSource() }
         IconButton(
+            modifier = Modifier
+                .glassPressScale(moreInteraction)
+                .border(1.dp, GlassTokens.SpecularBorderBrush, CircleShape),
+            interactionSource = moreInteraction,
             colors = IconButtonDefaults.iconButtonColors(
                 containerColor = backgroundColor,
                 contentColor = onBackgroundColor

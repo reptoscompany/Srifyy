@@ -4,7 +4,29 @@ import fr.spotifeur.data.source
 import androidx.compose.material.icons.rounded.Share
 import fr.spotifeur.presentation.utils.shareMusic
 import fr.spotifeur.presentation.utils.spotifyShareUrl
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.material.icons.rounded.Album
+import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material3.CircularProgressIndicator
+import fr.spotifeur.data.MusicKind
+import fr.spotifeur.ui.glass.GlassButton
+import fr.spotifeur.ui.glass.GlassCircleIconButton
+import fr.spotifeur.ui.glass.GlassEmptyState
+import fr.spotifeur.ui.glass.GlassMotionDurations
+import fr.spotifeur.ui.glass.GlassShapes
+import fr.spotifeur.ui.glass.GlassSurface
+import fr.spotifeur.ui.glass.GlassTier
+import fr.spotifeur.ui.glass.GlassTokens
+import fr.spotifeur.ui.glass.GlassTonalButton
+import fr.spotifeur.ui.glass.LocalGlassMotion
+import fr.spotifeur.ui.glass.glassPressScale
 import fr.spotifeur.ui.theme.SpotifeurStatusBarStyle
 import fr.spotifeur.utils.formatSongCount
 import androidx.compose.foundation.background
@@ -109,25 +131,145 @@ fun AlbumDetailScreen(
     val songs = remember(detail?.content?.tracks, saved) {
         detail?.content?.tracks.orEmpty().map { it.toSong(it.id in saved) }
     }
+    val albumArtists = remember(detail?.content?.related) {
+        detail?.content?.related.orEmpty().filter { it.kind == MusicKind.Artist }
+    }
     CollectionDetailLayout(current, detail?.content?.total ?: songs.size, ui, navController, rememberLazyListState()) {
         item(key = "album_actions") {
             // YouTube Music albums cannot be saved to Spotify or seed a Spotify radio.
             val spotifyAlbum = current.source == fr.spotifeur.data.MusicSource.Spotify
-            DetailActionsRow(current, spotifyAlbum, current.id in saved, pins.any { it.id == current.id },
-                { model.toggleFavorite(current) }, { ui.togglePin(current) },
-                { ui.startRadio(current) { navController.openMusic(ui, it) } }, ui, showRadio = spotifyAlbum)
-            fr.spotifeur.presentation.components.CollectionDownloadProgress(ui, current)
+            Column(
+                modifier = Modifier.fillMaxWidth(),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    GlassButton(
+                        onClick = { songs.firstOrNull()?.let { first -> ui.playSongs(songs, first, current.title) } },
+                        enabled = songs.isNotEmpty(),
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.PlayArrow,
+                            contentDescription = null,
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Text(
+                            text = stringResource(R.string.song_info_action_play),
+                            fontWeight = FontWeight.SemiBold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                    GlassTonalButton(
+                        onClick = { ui.shuffleItem(current) },
+                        enabled = songs.isNotEmpty(),
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Shuffle,
+                            contentDescription = null,
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Text(
+                            text = stringResource(R.string.common_shuffle),
+                            fontWeight = FontWeight.SemiBold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                }
+                if (albumArtists.isNotEmpty()) {
+                    FlowRow(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        albumArtists.forEach { artistEntity ->
+                            val pillInteraction = remember { MutableInteractionSource() }
+                            GlassSurface(
+                                shape = GlassShapes.pill,
+                                tier = GlassTier.Subtle,
+                                borderBrush = GlassTokens.SubtleBorderBrush,
+                                modifier = Modifier
+                                    .glassPressScale(pillInteraction)
+                                    .clickable(
+                                        interactionSource = pillInteraction,
+                                        indication = null,
+                                    ) { navController.openMusic(ui, artistEntity) }
+                            ) {
+                                Text(
+                                    text = artistEntity.title,
+                                    style = MaterialTheme.typography.labelLarge,
+                                    color = GlassTokens.TextPrimary,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
+                                )
+                            }
+                        }
+                    }
+                }
+                DetailActionsRow(
+                    current,
+                    spotifyAlbum,
+                    current.id in saved,
+                    pins.any { it.id == current.id },
+                    { model.toggleFavorite(current) },
+                    { ui.togglePin(current) },
+                    { ui.startRadio(current) { navController.openMusic(ui, it) } },
+                    ui,
+                    showRadio = spotifyAlbum
+                )
+                fr.spotifeur.presentation.components.CollectionDownloadProgress(ui, current)
+            }
         }
-        if (detail?.error != null) item { Text(detail.error, color = MaterialTheme.colorScheme.error) }
-        if (songs.isEmpty() && detail?.loading != false) item {
-            Box(Modifier.fillMaxWidth().padding(32.dp), contentAlignment = Alignment.Center) { ContainedLoadingIndicator() }
+        if (detail?.error != null) {
+            item(key = "album_error") {
+                GlassEmptyState(
+                    title = current.title,
+                    subtitle = detail.error,
+                    isError = true,
+                    modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp)
+                )
+            }
         }
-        itemsIndexed(songs, key = { index, song -> "album:$index:${song.id}" }) { _, song ->
+        if (songs.isEmpty() && detail?.loading != false) {
+            item(key = "album_loading") {
+                Box(Modifier.fillMaxWidth().padding(32.dp), contentAlignment = Alignment.Center) {
+                    CircularProgressIndicator(
+                        color = GlassTokens.VioletHighlight,
+                        trackColor = Color.White.copy(alpha = 0.14f)
+                    )
+                }
+            }
+        } else if (songs.isEmpty() && detail?.error == null) {
+            item(key = "album_empty") {
+                GlassEmptyState(
+                    title = current.title,
+                    subtitle = stringResource(R.string.no_tracks_for, current.title),
+                    icon = Icons.Rounded.Album,
+                    modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp)
+                )
+            }
+        }
+        itemsIndexed(songs, key = { index, song -> "album:$index:${song.id}" }) { index, song ->
             val isCurrent = stablePlayerState.currentSong?.id == song.id
-            EnhancedSongListItem(song = song, isCurrentSong = isCurrent,
-                isPlaying = isCurrent && stablePlayerState.isPlaying, showAlbumArt = false,
-                onMoreOptionsClick = { selectedSong = it }, onLongPress = { selectedSong = song },
-                onClick = { ui.playSongs(songs, song, current.title) })
+            EnhancedSongListItem(
+                song = song,
+                isCurrentSong = isCurrent,
+                isPlaying = isCurrent && stablePlayerState.isPlaying,
+                showAlbumArt = false,
+                trackNumber = index + 1,
+                showDuration = true,
+                useGlass = true,
+                onMoreOptionsClick = { selectedSong = it },
+                onLongPress = { selectedSong = song },
+                onClick = { ui.playSongs(songs, song, current.title) }
+            )
         }
     }
     SongOptionsHost(ui, navController, selectedSong, songs, current.title) { selectedSong = null }
@@ -146,23 +288,22 @@ internal fun CollapsingAlbumTopBar(
     onBackPressed: () -> Unit,
     onPlayClick: () -> Unit
 ) {
-    val surfaceColor = MaterialTheme.colorScheme.surface
-    val statusBarColor =
-        if (LocalSpotifeurDarkTheme.current) Color.Black.copy(alpha = 0.6f) else Color.White.copy(
-            alpha = 0.4f
-        )
+    val motion = LocalGlassMotion.current
+    val surfaceColor = GlassTokens.CanvasObsidian
+    val statusBarColor = Color.Black.copy(alpha = 0.56f)
 
     // Animation Values
     val fabScale = 1f - collapseFraction
     val backgroundAlpha = collapseFraction
     val headerContentAlpha = 1f - (collapseFraction * 2).coerceAtMost(1f)
     val showExpandedArtwork = headerContentAlpha > 0.01f
+    val headerArtworkScale = if (motion.reducedMotion) 1f else lerp(1.06f, 1f, collapseFraction)
     val headerOverlayBrush = remember(surfaceColor, headerContentAlpha) {
         Brush.verticalGradient(
             colors = listOf(
                 Color.Transparent,
-                surfaceColor.copy(alpha = 0.30f * headerContentAlpha),
-                surfaceColor.copy(alpha = 0.90f * headerContentAlpha),
+                surfaceColor.copy(alpha = 0.34f * headerContentAlpha),
+                surfaceColor.copy(alpha = 0.88f * headerContentAlpha),
                 surfaceColor.copy(alpha = headerContentAlpha)
             )
         )
@@ -174,13 +315,6 @@ internal fun CollapsingAlbumTopBar(
                 Color.Transparent
             )
         )
-    }
-    val solidAlpha = (collapseFraction * 2f).coerceIn(0f, 1f)
-    val expandedStatusBarFallback = remember(statusBarColor, surfaceColor) {
-        statusBarColor.compositeOver(surfaceColor)
-    }
-    val fallbackStatusBarColor = remember(expandedStatusBarFallback, surfaceColor, solidAlpha) {
-        lerpColor(expandedStatusBarFallback, surfaceColor, solidAlpha)
     }
 
     // Title animation
@@ -199,7 +333,12 @@ internal fun CollapsingAlbumTopBar(
             .height(headerHeight)
             .clipToBounds()
     ) {
-        SpotifeurStatusBarStyle(color = fallbackStatusBarColor)
+        SpotifeurStatusBarStyle(
+            color = Color.Transparent,
+            useDarkIcons = false,
+            navigationColor = Color.Transparent,
+            useDarkNavigationIcons = false
+        )
 
         Box(
             modifier = Modifier
@@ -214,10 +353,15 @@ internal fun CollapsingAlbumTopBar(
                     contentScale = ContentScale.Crop,
                     targetSize = headerImageRequestSize,
                     allowHardware = true,
-                    crossfadeDurationMillis = 0,
+                    crossfadeDurationMillis = motion.duration(GlassMotionDurations.Fast),
                     alpha = headerContentAlpha,
                     onState = onHeaderArtworkState,
-                    modifier = Modifier.fillMaxSize()
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .graphicsLayer {
+                            scaleX = headerArtworkScale
+                            scaleY = headerArtworkScale
+                        }
                 )
                 Box(
                     modifier = Modifier
@@ -239,14 +383,23 @@ internal fun CollapsingAlbumTopBar(
                     .fillMaxSize()
                     .statusBarsPadding()
             ) {
-                FilledIconButton(
+                GlassCircleIconButton(
                     modifier = Modifier
                         .align(Alignment.TopStart)
                         .padding(start = 12.dp, top = 4.dp),
                     onClick = onBackPressed,
-                    colors = IconButtonDefaults.filledIconButtonColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow)
+                    contentDescription = stringResource(R.string.common_back),
+                    size = 40.dp,
+                    tier = GlassTier.Elevated,
+                    containerColor = GlassTokens.FillElevatedFallback,
+                    borderBrush = GlassTokens.SpecularBorderBrush,
+                    contentColor = GlassTokens.TextPrimary
                 ) {
-                    Icon(imageVector = Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(R.string.common_back))
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                        contentDescription = null,
+                        modifier = Modifier.size(20.dp)
+                    )
                 }
 
                 Box(
@@ -270,21 +423,25 @@ internal fun CollapsingAlbumTopBar(
                             text = album.title,
                             style = MaterialTheme.typography.headlineMedium.copy(
                                 fontSize = 26.sp,
-                                textGeometricTransform = TextGeometricTransform(scaleX = 1.2f),
+                                textGeometricTransform = TextGeometricTransform(scaleX = 1.08f),
                             ),
                             fontWeight = FontWeight.Bold,
-                            color = MaterialTheme.colorScheme.onSurface,
+                            color = GlassTokens.TextPrimary,
                             maxLines = titleMaxLines,
                             overflow = TextOverflow.Ellipsis
                         )
                         Text(
-                            text = stringResource(
-                                R.string.album_detail_meta_line,
-                                album.artist,
+                            text = if (album.artist.isNotBlank()) {
+                                stringResource(
+                                    R.string.album_detail_meta_line,
+                                    album.artist,
+                                    formatSongCount(songsCount)
+                                )
+                            } else {
                                 formatSongCount(songsCount)
-                            ),
+                            },
                             style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            color = GlassTokens.TextSecondary,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
@@ -293,8 +450,8 @@ internal fun CollapsingAlbumTopBar(
 
                 LargeExtendedFloatingActionButton(
                     onClick = onPlayClick,
-                    containerColor = MaterialTheme.colorScheme.primary,
-                    contentColor = MaterialTheme.colorScheme.onPrimary,
+                    containerColor = GlassTokens.VioletPrimary,
+                    contentColor = GlassTokens.TextOnAccent,
                     shape = DetailFabShape,
                     // Shadows of concave outlines are re-tessellated by the renderer on every
                     // frame: with this 360-point star it saturates it and freezes the UI.

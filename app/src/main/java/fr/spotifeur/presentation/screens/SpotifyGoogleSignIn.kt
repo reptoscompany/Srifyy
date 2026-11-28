@@ -11,24 +11,32 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
+import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import fr.spotifeur.R
+import fr.spotifeur.ui.glass.GlassBackdrop
+import fr.spotifeur.ui.glass.GlassCircleIconButton
+import fr.spotifeur.ui.glass.GlassTier
+import fr.spotifeur.ui.glass.GlassTokens
+import fr.spotifeur.ui.glass.GlassTypography
+import fr.spotifeur.ui.theme.SpotifeurStatusBarStyle
 
 /** Where Google sends the result back for Spotify's client. Login5 needs this exact address with a code. */
 internal const val SPOTIFY_GOOGLE_REDIRECT = "https://accounts.spotify.com/login/google/redirect"
@@ -105,45 +113,74 @@ internal fun SpotifyGoogleSignIn(onSigned: (code: String?, idToken: String?) -> 
         val view = webView
         if (view != null && view.canGoBack()) view.goBack() else onClose()
     }
-    Scaffold(
-        modifier = Modifier.safeDrawingPadding(),
-        topBar = {
-            TopAppBar(
-                title = { Text(stringResource(R.string.spotify_google_title)) },
-                navigationIcon = {
-                    IconButton(onClick = onClose) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, stringResource(R.string.action_cancel)) }
-                },
-            )
-        },
-        containerColor = MaterialTheme.colorScheme.background,
-    ) { inner ->
-        Box(Modifier.padding(inner).fillMaxSize()) {
-            AndroidView(
-                modifier = Modifier.fillMaxSize(),
-                factory = { context ->
-                    WebView(context).apply {
-                        settings.javaScriptEnabled = true
-                        settings.domStorageEnabled = true
-                        // Google refuses its sign-in to pages that announce an embedded WebView.
-                        settings.userAgentString = settings.userAgentString.replace("; wv", "")
-                            .replace(Regex("""Version/\S+\s"""), "")
-                        CookieManager.getInstance().setAcceptCookie(true)
-                        webViewClient = object : WebViewClient() {
-                            override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
-                                val redirect = googleRedirect(request.url.toString()) ?: return false
-                                finish(redirect)
-                                return true
-                            }
-                            override fun onPageStarted(view: WebView, url: String?, favicon: android.graphics.Bitmap?) {
-                                googleRedirect(url)?.let { view.stopLoading(); finish(it) }
-                            }
+    SpotifeurStatusBarStyle(
+        color = Color.Transparent,
+        useDarkIcons = false,
+        navigationColor = Color.Transparent,
+        useDarkNavigationIcons = false,
+    )
+    GlassBackdrop(modifier = Modifier.fillMaxSize()) {
+        Scaffold(
+            modifier = Modifier.safeDrawingPadding(),
+            topBar = {
+                TopAppBar(
+                    colors = TopAppBarDefaults.topAppBarColors(
+                        containerColor = GlassTokens.CanvasObsidian,
+                        titleContentColor = GlassTokens.TextPrimary,
+                        navigationIconContentColor = GlassTokens.TextPrimary,
+                    ),
+                    title = {
+                        Text(
+                            stringResource(R.string.spotify_google_title),
+                            style = GlassTypography.sheetTitle,
+                            color = GlassTokens.TextPrimary,
+                            modifier = Modifier.padding(start = 6.dp),
+                        )
+                    },
+                    navigationIcon = {
+                        GlassCircleIconButton(
+                            onClick = onClose,
+                            contentDescription = stringResource(R.string.action_cancel),
+                            size = 40.dp,
+                            tier = GlassTier.Subtle,
+                            borderBrush = GlassTokens.SpecularBorderBrush,
+                            modifier = Modifier.padding(start = 10.dp),
+                        ) {
+                            Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = null, modifier = Modifier.size(20.dp))
                         }
-                        CookieManager.getInstance().removeAllCookies { loadUrl(spotifyGoogleUrl(state, nonce)) }
-                        webView = this
-                    }
-                },
-                onRelease = { it.stopLoading(); it.destroy() },
-            )
+                    },
+                )
+            },
+            containerColor = Color.Transparent,
+        ) { inner ->
+            Box(Modifier.padding(inner).fillMaxSize()) {
+                AndroidView(
+                    modifier = Modifier.fillMaxSize(),
+                    factory = { context ->
+                        WebView(context).apply {
+                            settings.javaScriptEnabled = true
+                            settings.domStorageEnabled = true
+                            // Google refuses its sign-in to pages that announce an embedded WebView.
+                            settings.userAgentString = settings.userAgentString.replace("; wv", "")
+                                .replace(Regex("""Version/\S+\s"""), "")
+                            CookieManager.getInstance().setAcceptCookie(true)
+                            webViewClient = object : WebViewClient() {
+                                override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
+                                    val redirect = googleRedirect(request.url.toString()) ?: return false
+                                    finish(redirect)
+                                    return true
+                                }
+                                override fun onPageStarted(view: WebView, url: String?, favicon: android.graphics.Bitmap?) {
+                                    googleRedirect(url)?.let { view.stopLoading(); finish(it) }
+                                }
+                            }
+                            CookieManager.getInstance().removeAllCookies { loadUrl(spotifyGoogleUrl(state, nonce)) }
+                            webView = this
+                        }
+                    },
+                    onRelease = { it.stopLoading(); it.destroy() },
+                )
+            }
         }
     }
 }

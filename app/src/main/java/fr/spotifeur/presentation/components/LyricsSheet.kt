@@ -38,7 +38,9 @@ import androidx.compose.animation.core.animateTo
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.Spring
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -69,11 +71,19 @@ import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.lerp as lerpColor
+import fr.spotifeur.ui.glass.GlassMotionSpecs
+import fr.spotifeur.ui.glass.GlassMotionSprings
+import fr.spotifeur.ui.glass.GlassShapes
+import fr.spotifeur.ui.glass.GlassTokens
+import fr.spotifeur.ui.glass.LocalGlassMotion
+import fr.spotifeur.ui.theme.SpotifeurStatusBarStyle
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
@@ -154,27 +164,25 @@ internal data class LyricsSheetColors(
 )
 
 internal fun lyricsSheetColors(colorScheme: ColorScheme): LyricsSheetColors {
-    val container = colorScheme.primaryContainer
-    val content = colorScheme.onPrimaryContainer
-    val accent = colorScheme.primary
-    val accentContent = colorScheme.onPrimary
+    val artworkTint = colorScheme.primary.takeIf { it != Color.Transparent && it != Color.Unspecified }
+        ?: GlassTokens.VioletDeep
+    val container = lerpColor(GlassTokens.CanvasObsidian, artworkTint, 0.18f)
+    val content = GlassTokens.TextPrimary
+    val accent = GlassTokens.VioletPrimary
+    val accentContent = GlassTokens.TextOnAccent
 
     return LyricsSheetColors(
         container = container,
         content = content,
-        controlContainer = colorScheme.surfaceContainerLowest,
-        controlContent = colorScheme.onSurface,
+        controlContainer = GlassTokens.FillElevatedFallback,
+        controlContent = GlassTokens.TextPrimary,
         accent = accent,
         accentContent = accentContent,
-        lyricHighlight = preferredContrastColor(
-            background = container,
-            preferred = accent,
-            fallback = content
-        ),
-        playPauseContainer = colorScheme.tertiaryFixedDim,
-        playPauseContent = colorScheme.onTertiaryFixed,
-        syncButtonContainer = colorScheme.secondaryFixedDim,
-        syncButtonContent = colorScheme.onSecondaryFixed
+        lyricHighlight = lerpColor(GlassTokens.VioletHighlight, artworkTint, 0.30f),
+        playPauseContainer = GlassTokens.VioletPrimary,
+        playPauseContent = GlassTokens.TextOnAccent,
+        syncButtonContainer = GlassTokens.FillAccent,
+        syncButtonContent = GlassTokens.VioletHighlight
     )
 }
 
@@ -268,15 +276,18 @@ fun LyricsSheet(
     // re-triggered during the gesture (same technique as SheetVisualState).
     val backProgressProvider = rememberUpdatedState(backProgress)
 
-    // Enter animation: slide up from +6 % height + fade in.
-    LaunchedEffect(Unit) {
+    val motion = LocalGlassMotion.current
+
+    // Enter animation: slide up from +6 % height + fade in (instant when reduced motion is enabled).
+    LaunchedEffect(motion.reducedMotion) {
+        if (motion.reducedMotion) {
+            backProgress = 0f
+            return@LaunchedEffect
+        }
         val anim = Animatable(1f)
         anim.animateTo(
             targetValue = 0f,
-            animationSpec = spring(
-                stiffness = Spring.StiffnessMediumLow,
-                dampingRatio = Spring.DampingRatioLowBouncy
-            )
+            animationSpec = motion.spec(GlassMotionSprings.standard()),
         ) { backProgress = value }
     }
 
@@ -289,6 +300,13 @@ fun LyricsSheet(
 
     val stablePlayerState by stablePlayerStateFlow.collectAsStateWithLifecycle()
     val sheetColors = remember(colorScheme) { lyricsSheetColors(colorScheme) }
+
+    SpotifeurStatusBarStyle(
+        color = Color.Transparent,
+        useDarkIcons = false,
+        navigationColor = Color.Transparent,
+        useDarkNavigationIcons = false
+    )
     val backgroundColor = sheetColors.controlContainer
     val onBackgroundColor = sheetColors.controlContent
     val containerColor = sheetColors.container
@@ -420,12 +438,9 @@ fun LyricsSheet(
     }
 
     val resolvedAutoscrollSpec = autoscrollAnimationSpec ?: if (useAnimatedLyrics) {
-        spring(
-            stiffness = Spring.StiffnessMediumLow,
-            dampingRatio = Spring.DampingRatioLowBouncy
-        )
+        motion.spec(GlassMotionSprings.smooth())
     } else {
-        tween(durationMillis = 450, easing = FastOutSlowInEasing)
+        motion.spec(GlassMotionSpecs.SmoothFloat)
     }
 
     var showFetchLyricsDialog by remember { mutableStateOf(false) }
@@ -554,53 +569,62 @@ fun LyricsSheet(
         val hasSynced = !lyrics?.synced.isNullOrEmpty()
         val hasPlain = !lyrics?.plain.isNullOrEmpty()
         
-        AlertDialog(
+        fr.spotifeur.ui.glass.GlassDialog(
             onDismissRequest = { showSaveLyricsDialog = false },
-            title = { Text(stringResource(R.string.lyrics_save_dialog_title)) },
-            text = {
-                Column {
-                    Text(stringResource(R.string.lyrics_save_dialog_message))
-                    Spacer(modifier = Modifier.height(16.dp))
-                    if (hasSynced) {
-                        FilledTonalButton(
-                            onClick = {
-                                showSaveLyricsDialog = false
-                                onSaveLyricsToFile(
-                                    currentSong!!,
-                                    lyrics!!,
-                                    true
-                                )
-                            },
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            Text(stringResource(R.string.lyrics_save_synced))
-                        }
-                        Spacer(modifier = Modifier.height(8.dp))
-                    }
-                    if (hasPlain) {
-                        OutlinedButton(
-                            onClick = {
-                                showSaveLyricsDialog = false
-                                onSaveLyricsToFile(
-                                    currentSong!!,
-                                    lyrics!!,
-                                    false
-                                )
-                            },
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            Text(stringResource(R.string.lyrics_save_plain))
-                        }
-                    }
-                }
-            },
+            title = stringResource(R.string.lyrics_save_dialog_title),
             confirmButton = {},
             dismissButton = {
-                TextButton(onClick = { showSaveLyricsDialog = false }) {
+                TextButton(
+                    onClick = { showSaveLyricsDialog = false },
+                    colors = ButtonDefaults.textButtonColors(contentColor = GlassTokens.TextSecondary)
+                ) {
                     Text(stringResource(R.string.common_cancel), maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
             }
-        )
+        ) {
+            Text(stringResource(R.string.lyrics_save_dialog_message), color = GlassTokens.TextSecondary)
+            Spacer(modifier = Modifier.height(12.dp))
+            if (hasSynced) {
+                FilledTonalButton(
+                    onClick = {
+                        showSaveLyricsDialog = false
+                        onSaveLyricsToFile(
+                            currentSong!!,
+                            lyrics!!,
+                            true
+                        )
+                    },
+                    colors = ButtonDefaults.filledTonalButtonColors(
+                        containerColor = GlassTokens.VioletPrimary,
+                        contentColor = GlassTokens.TextOnAccent
+                    ),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text(stringResource(R.string.lyrics_save_synced))
+                }
+                Spacer(modifier = Modifier.height(4.dp))
+            }
+            if (hasPlain) {
+                OutlinedButton(
+                    onClick = {
+                        showSaveLyricsDialog = false
+                        onSaveLyricsToFile(
+                            currentSong!!,
+                            lyrics!!,
+                            false
+                        )
+                    },
+                    colors = ButtonDefaults.outlinedButtonColors(
+                        containerColor = GlassTokens.FillSubtle,
+                        contentColor = GlassTokens.TextPrimary
+                    ),
+                    border = BorderStroke(1.dp, GlassTokens.SpecularBorderBrush),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text(stringResource(R.string.lyrics_save_plain))
+                }
+            }
+        }
     }
 
     
@@ -725,10 +749,12 @@ fun LyricsSheet(
                             .padding(
                                 top = 4.dp, bottom = 24.dp, start = 18.dp, end = 18.dp
                             )
+                            .clip(CircleShape)
                             .background(
                                 color = backgroundColor,
                                 shape = CircleShape
                             )
+                            .border(1.dp, GlassTokens.SpecularBorderBrush, CircleShape)
                             .wrapContentWidth()
                             .animateContentSize(), // Animate width changes
                         backgroundColor = backgroundColor, // Distinct solid background
@@ -939,7 +965,8 @@ fun LyricsSheet(
                             .size(78.dp)
                             .clip(RoundedCornerShape(playPauseCornerRadius))
                             .background(playPauseColor)
-                            .clickable {
+                            .border(1.dp, GlassTokens.VioletBorderBrush, RoundedCornerShape(playPauseCornerRadius))
+                            .clickable(role = Role.Button) {
                                 hapticFeedback.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                 onPlayPause()
                             },
@@ -953,7 +980,7 @@ fun LyricsSheet(
                                 Icon(
                                     modifier = Modifier.size(32.dp),
                                     imageVector = Icons.Rounded.Pause,
-                                    contentDescription = "Pause",
+                                    contentDescription = stringResource(R.string.player_cd_pause),
                                     tint = onPlayPauseColor
                                 )
                             } else {
@@ -997,8 +1024,8 @@ fun LyricsSheet(
                     onMoreClick = { showMoreSheet = true },
                     backgroundColor = backgroundColor,
                     onBackgroundColor = onBackgroundColor,
-                    accentColor = accentColor,
-                    onAccentColor = onAccentColor,
+                    accentColor = GlassTokens.FillAccent,
+                    onAccentColor = GlassTokens.VioletHighlight,
                     // Pass progress so the back button animates with the gesture (draw-phase).
                     backProgressProvider = { backProgressProvider.value },
                 )
@@ -1109,7 +1136,7 @@ fun LyricsSheet(
             ) {
                 Icon(
                     imageVector = Icons.Rounded.KeyboardArrowUp,
-                    contentDescription = "Show Controls"
+                    contentDescription = stringResource(R.string.player_cd_show_controls)
                 )
             }
         }
@@ -1183,6 +1210,7 @@ private fun LyricsPlaybackSeekBar(
         onSeek = onSeekTo,
         onSeekPreview = onSeekPreviewChange,
         isPlaying = isPlaying,
+        borderBrush = GlassTokens.SpecularBorderBrush,
         modifier = modifier
     )
 }
@@ -1423,13 +1451,15 @@ fun LyricLineRow(
     val isCurrentLine by remember(position, line.time, lineEndTime) {
         derivedStateOf { position in line.time.toLong()..<lineEndTime }
     }
-    val unhighlightedColor = LocalContentColor.current.copy(alpha = 0.45f)
+    val motion = LocalGlassMotion.current
+    val unhighlightedColor = GlassTokens.TextSecondary.copy(alpha = 0.55f)
     val lineColor by animateColorAsState(
         targetValue = if (isCurrentLine) accentColor else unhighlightedColor,
-        animationSpec = if (useAnimatedLyrics) spring(
-            stiffness = Spring.StiffnessVeryLow,
-            dampingRatio = Spring.DampingRatioMediumBouncy
-        ) else tween(durationMillis = 250),
+        animationSpec = if (useAnimatedLyrics && !motion.reducedMotion) {
+            motion.spec(GlassMotionSpecs.StandardColor)
+        } else {
+            motion.spec(GlassMotionSpecs.FastColor)
+        },
         label = "lineColor"
     )
 
@@ -1443,40 +1473,46 @@ fun LyricLineRow(
     val targetAlpha = if (useAnimatedLyrics) when (distanceFromCurrent) {
         0 -> 1.0f; 1 -> 0.6f; else -> 0.3f
     } else 1f
-
     val scale by animateFloatAsState(
         targetValue = targetScale,
-        animationSpec = if (useAnimatedLyrics) spring(
-            stiffness = Spring.StiffnessVeryLow,
-            dampingRatio = Spring.DampingRatioMediumBouncy
-        ) else tween(durationMillis = 200),
+        animationSpec = if (useAnimatedLyrics && !motion.reducedMotion) {
+            motion.spec(GlassMotionSprings.smooth())
+        } else {
+            motion.spec(GlassMotionSpecs.FastFloat)
+        },
         label = "lineScale"
     )
     val verticalPadding by animateDpAsState(
         targetValue = targetPadding,
-        animationSpec = if (useAnimatedLyrics) spring(
-            stiffness = Spring.StiffnessVeryLow,
-            dampingRatio = Spring.DampingRatioMediumBouncy
-        ) else tween(durationMillis = 200),
+        animationSpec = if (useAnimatedLyrics && !motion.reducedMotion) {
+            motion.spec(GlassMotionSprings.smooth())
+        } else {
+            motion.spec(GlassMotionSpecs.FastDp)
+        },
         label = "linePadding"
     )
     val alpha by animateFloatAsState(
         targetValue = targetAlpha,
-        animationSpec = if (useAnimatedLyrics) spring(
-            stiffness = Spring.StiffnessLow,
-            dampingRatio = Spring.DampingRatioNoBouncy
-        ) else tween(durationMillis = 200),
+        animationSpec = if (useAnimatedLyrics && !motion.reducedMotion) {
+            motion.spec(GlassMotionSpecs.SmoothFloat)
+        } else {
+            motion.spec(GlassMotionSpecs.FastFloat)
+        },
         label = "lineAlpha"
     )
 
     // Blur Effect
-    val targetBlur = if (useAnimatedLyrics && animatedLyricsBlurEnabled && distanceFromCurrent > 0) {
+    val targetBlur = if (useAnimatedLyrics && !motion.reducedMotion && animatedLyricsBlurEnabled && distanceFromCurrent > 0) {
         (distanceFromCurrent * animatedLyricsBlurStrength).coerceAtMost(10f).dp
     } else 0.dp
 
     val blurRadius by animateDpAsState(
         targetValue = targetBlur,
-        animationSpec = if (useAnimatedLyrics) tween(durationMillis = 400) else tween(durationMillis = 200),
+        animationSpec = if (useAnimatedLyrics) {
+            motion.spec(GlassMotionSpecs.SmoothDp)
+        } else {
+            motion.spec(GlassMotionSpecs.FastDp)
+        },
         label = "lineBlur"
     )
 
@@ -1666,24 +1702,27 @@ fun LyricWordSpan(
     unhighlightedColor: Color,
     modifier: Modifier = Modifier
 ) {
-    val wordAnimSpec = if (useAnimatedLyrics) spring<Float>(
-        stiffness = Spring.StiffnessVeryLow,
-        dampingRatio = Spring.DampingRatioMediumBouncy
-    ) else tween(durationMillis = 200)
+    val motion = LocalGlassMotion.current
+    val wordAnimSpec = if (useAnimatedLyrics && !motion.reducedMotion) {
+        motion.spec(GlassMotionSprings.smooth<Float>())
+    } else {
+        motion.spec(GlassMotionSpecs.FastFloat)
+    }
 
     val color by animateColorAsState(
         targetValue = if (isHighlighted) highlightedColor else unhighlightedColor,
-        animationSpec = if (useAnimatedLyrics) spring(
-            stiffness = Spring.StiffnessVeryLow,
-            dampingRatio = Spring.DampingRatioMediumBouncy
-        ) else tween(durationMillis = 200),
+        animationSpec = if (useAnimatedLyrics && !motion.reducedMotion) {
+            motion.spec(GlassMotionSpecs.StandardColor)
+        } else {
+            motion.spec(GlassMotionSpecs.FastColor)
+        },
         label = "wordColor"
     )
 
     // Scale: pop up to 1.10 on highlight, settle back to 1f. Only active when
     // animated lyrics is on — layout is untouched because it's applied in graphicsLayer.
     val scale by animateFloatAsState(
-        targetValue = if (useAnimatedLyrics && isHighlighted) 1.10f else 1f,
+        targetValue = if (useAnimatedLyrics && !motion.reducedMotion && isHighlighted) 1.10f else 1f,
         animationSpec = wordAnimSpec,
         label = "wordScale"
     )
@@ -1777,11 +1816,11 @@ fun PlainLyricsLine(
             fontWeight = FontWeight.Normal
         )
     }
-    val translationColor = LocalContentColor.current.copy(alpha = 0.45f)
+    val translationColor = GlassTokens.TextSecondary.copy(alpha = 0.65f)
 
     Column(modifier = modifier, horizontalAlignment = horizontalAlignment) {
         if (primaryText.isNotBlank()) {
-            Text(text = primaryText, style = style, color = LocalContentColor.current.copy(alpha = 0.7f), textAlign = textAlign)
+            Text(text = primaryText, style = style, color = GlassTokens.TextPrimary.copy(alpha = 0.85f), textAlign = textAlign)
 
             if (showRomanization && romanizationText.isNotBlank()) {
                 Text(
@@ -2034,7 +2073,7 @@ private fun LyricsTrackInfo(
         SmartImage(
             model = song.albumArtUriString ?: R.drawable.rounded_album_24,
             shape = albumShape,
-            contentDescription = "Cover Art",
+            contentDescription = stringResource(R.string.common_album_art),
             modifier = Modifier
                 .size(66.dp)
                 .padding(6.dp)

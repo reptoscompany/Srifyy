@@ -1,7 +1,27 @@
 package fr.spotifeur.presentation.components.subcomps
 
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.core.MutableTransitionState
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
+import fr.spotifeur.ui.glass.GlassButton
+import fr.spotifeur.ui.glass.GlassMotionSpecs
+import fr.spotifeur.ui.glass.GlassOutlinedButton
+import fr.spotifeur.ui.glass.GlassShapes
+import fr.spotifeur.ui.glass.GlassSurface
+import fr.spotifeur.ui.glass.GlassTextField
+import fr.spotifeur.ui.glass.GlassTier
+import fr.spotifeur.ui.glass.GlassTokens
+import fr.spotifeur.ui.glass.GlassTypography
+import fr.spotifeur.ui.glass.LocalGlassMotion
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -13,6 +33,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
@@ -39,6 +60,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -72,61 +94,87 @@ fun FetchLyricsDialog(
     if (uiState is LyricsSearchUiState.Success) return
 
     var forcePickResults by rememberSaveable { mutableStateOf(false) }
+    val motion = LocalGlassMotion.current
+    val visibleState = remember { MutableTransitionState(motion.reducedMotion).apply { targetState = true } }
 
     Dialog(
         onDismissRequest = onDismiss,
         properties = DialogProperties(usePlatformDefaultWidth = false)
     ) {
-        Surface(
-            modifier = Modifier
-                .padding(24.dp)
-                .fillMaxWidth(),
-            shape = RoundedCornerShape(32.dp), // Forma muy redondeada (Expressive)
-            color = MaterialTheme.colorScheme.surfaceContainerHigh,
-            tonalElevation = 6.dp
+        AnimatedVisibility(
+            visibleState = visibleState,
+            enter = if (motion.reducedMotion) {
+                EnterTransition.None
+            } else {
+                fadeIn(motion.spec(GlassMotionSpecs.FastFloat)) +
+                    scaleIn(initialScale = 0.94f, animationSpec = motion.spec(GlassMotionSpecs.StandardFloat))
+            },
+            exit = ExitTransition.None,
         ) {
-            Column(
-                modifier = Modifier.padding(24.dp),
-                horizontalAlignment = Alignment.CenterHorizontally
+            Surface(
+                modifier = Modifier
+                    .padding(24.dp)
+                    .fillMaxWidth()
+                    .widthIn(max = 520.dp)
+                    .border(1.dp, GlassTokens.SpecularBorderBrush, GlassShapes.xl),
+                shape = GlassShapes.xl,
+                color = GlassTokens.FillDialogFallback,
+                contentColor = GlassTokens.TextPrimary,
+                tonalElevation = 0.dp
             ) {
-                when (uiState) {
-                    is LyricsSearchUiState.Success -> Unit
-                    LyricsSearchUiState.Idle -> {
-                        IdleContent(
-                            currentSong = currentSong,
-                            forcePickResults = forcePickResults,
-                            onToggleForcePickResults = { forcePickResults = it },
-                            onSearch = { onConfirm(forcePickResults) },
-                            onImport = onImport,
-                            onCancel = onDismiss
-                        )
-                    }
-                    LyricsSearchUiState.Loading -> {
-                        LoadingContent()
-                    }
-                    is LyricsSearchUiState.PickResult -> {
-                        PickResultContent(
-                            results = uiState.results,
-                            onPickResult = onPickResult,
-                            onCancel = onDismiss // Usamos botón cancelar en lugar de X
-                        )
-                    }
-                    is LyricsSearchUiState.NotFound -> {
-                        NotFoundContent(
-                            message = uiState.message,
-                            initialTitle = currentSong?.title.orEmpty(),
-                            initialArtist = currentSong?.displayArtist,
-                            onManualSearch = { title, artist ->
-                                onManualSearch(title, artist)
-                            },
-                            onCancel = onDismiss
-                        )
-                    }
-                    is LyricsSearchUiState.Error -> {
-                        ErrorContent(
-                            message = uiState.message,
-                            onDismiss = onDismiss
-                        )
+                AnimatedContent(
+                    targetState = uiState,
+                    transitionSpec = {
+                        fadeIn(motion.spec(GlassMotionSpecs.FastFloat)) togetherWith
+                            fadeOut(motion.spec(GlassMotionSpecs.FastExitFloat))
+                    },
+                    contentKey = { it::class },
+                    label = "fetchLyricsDialogState",
+                ) { state ->
+                    Column(
+                        modifier = Modifier.padding(24.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally
+                    ) {
+                        when (state) {
+                            is LyricsSearchUiState.Success -> Unit
+                            LyricsSearchUiState.Idle -> {
+                                IdleContent(
+                                    currentSong = currentSong,
+                                    forcePickResults = forcePickResults,
+                                    onToggleForcePickResults = { forcePickResults = it },
+                                    onSearch = { onConfirm(forcePickResults) },
+                                    onImport = onImport,
+                                    onCancel = onDismiss
+                                )
+                            }
+                            LyricsSearchUiState.Loading -> {
+                                LoadingContent()
+                            }
+                            is LyricsSearchUiState.PickResult -> {
+                                PickResultContent(
+                                    results = state.results,
+                                    onPickResult = onPickResult,
+                                    onCancel = onDismiss // Usamos botón cancelar en lugar de X
+                                )
+                            }
+                            is LyricsSearchUiState.NotFound -> {
+                                NotFoundContent(
+                                    message = state.message,
+                                    initialTitle = currentSong?.title.orEmpty(),
+                                    initialArtist = currentSong?.displayArtist,
+                                    onManualSearch = { title, artist ->
+                                        onManualSearch(title, artist)
+                                    },
+                                    onCancel = onDismiss
+                                )
+                            }
+                            is LyricsSearchUiState.Error -> {
+                                ErrorContent(
+                                    message = state.message,
+                                    onDismiss = onDismiss
+                                )
+                            }
+                        }
                     }
                 }
             }
@@ -147,49 +195,51 @@ private fun IdleContent(
     onImport: () -> Unit,
     onCancel: () -> Unit
 ) {
-    // Icono Decorativo Grande
+    val iconShape = RoundedStarShape(
+        sides = 8,
+        curve = 0.1,
+        rotation = 0f,
+    )
     Box(
         modifier = Modifier
             .size(72.dp)
-            .clip(RoundedStarShape(
-                sides = 8,
-                curve = 0.1,
-                rotation = 0f,
-                //iterations = 45
-            )) // Forma "Squircle" agradable
-            .background(MaterialTheme.colorScheme.secondaryContainer),
+            .clip(iconShape)
+            .background(GlassTokens.FillAccent)
+            .border(1.dp, GlassTokens.VioletBorderBrush, iconShape),
         contentAlignment = Alignment.Center
     ) {
         Icon(
             imageVector = Icons.Rounded.MusicNote,
             contentDescription = null,
             modifier = Modifier.size(40.dp),
-            tint = MaterialTheme.colorScheme.onSecondaryContainer
+            tint = GlassTokens.VioletHighlight
         )
     }
 
     Spacer(modifier = Modifier.height(20.dp))
 
-    // Título y Canción
+    // Title and Artist
     if (currentSong != null) {
         Text(
             text = currentSong.title,
-            style = MaterialTheme.typography.headlineSmall,
-            fontWeight = FontWeight.Bold,
+            style = GlassTypography.sheetTitle,
+            color = GlassTokens.TextPrimary,
             textAlign = TextAlign.Center,
             maxLines = 2,
             overflow = TextOverflow.Ellipsis
         )
+        Spacer(modifier = Modifier.height(4.dp))
         Text(
             text = currentSong.displayArtist,
-            style = MaterialTheme.typography.titleMedium,
-            color = MaterialTheme.colorScheme.primary,
+            style = GlassTypography.cardTitle,
+            color = GlassTokens.VioletHighlight,
             textAlign = TextAlign.Center
         )
     } else {
         Text(
             text = stringResource(R.string.lyrics_not_found),
-            style = MaterialTheme.typography.headlineSmall,
+            style = GlassTypography.sheetTitle,
+            color = GlassTokens.TextPrimary,
             textAlign = TextAlign.Center
         )
     }
@@ -198,19 +248,18 @@ private fun IdleContent(
 
     Text(
         text = stringResource(R.string.lyrics_search_online_prompt),
-        style = MaterialTheme.typography.bodyMedium,
+        style = GlassTypography.body,
         textAlign = TextAlign.Center,
-        color = MaterialTheme.colorScheme.onSurfaceVariant
+        color = GlassTokens.TextSecondary
     )
 
-    Spacer(modifier = Modifier.height(32.dp))
+    Spacer(modifier = Modifier.height(24.dp))
 
-    ElevatedCard(
+    GlassSurface(
         modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(20.dp),
-        colors = CardDefaults.elevatedCardColors(
-            containerColor = MaterialTheme.colorScheme.secondaryContainer
-        )
+        shape = GlassShapes.md,
+        tier = GlassTier.Subtle,
+        borderBrush = GlassTokens.SubtleBorderBrush,
     ) {
         Row(
             modifier = Modifier
@@ -222,21 +271,23 @@ private fun IdleContent(
             Column(modifier = Modifier.weight(1f)) {
                 Text(
                     text = stringResource(R.string.lyrics_fetch_show_options_title),
-                    style = MaterialTheme.typography.titleMedium,
-                    color = MaterialTheme.colorScheme.onSecondaryContainer
+                    style = GlassTypography.cardTitle,
+                    color = GlassTokens.TextPrimary
                 )
                 Text(
                     text = stringResource(R.string.lyrics_fetch_show_options_subtitle),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSecondaryContainer.copy(alpha = 0.75f)
+                    style = GlassTypography.cardSubtitle,
+                    color = GlassTokens.TextSecondary
                 )
             }
             Switch(
                 checked = forcePickResults,
                 onCheckedChange = onToggleForcePickResults,
                 colors = SwitchDefaults.colors(
-                    checkedThumbColor = MaterialTheme.colorScheme.onPrimary,
-                    checkedTrackColor = MaterialTheme.colorScheme.primary
+                    checkedThumbColor = GlassTokens.TextOnAccent,
+                    checkedTrackColor = GlassTokens.VioletPrimary,
+                    uncheckedThumbColor = GlassTokens.TextSecondary,
+                    uncheckedTrackColor = GlassTokens.FillPill,
                 )
             )
         }
@@ -244,42 +295,40 @@ private fun IdleContent(
 
     Spacer(modifier = Modifier.height(16.dp))
 
-    // Botones de Acción (Vertical para mejor touch target)
     Column(
-        verticalArrangement = Arrangement.spacedBy(12.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
         modifier = Modifier.fillMaxWidth()
     ) {
-        Button(
+        GlassButton(
             onClick = onSearch,
-            modifier = Modifier.fillMaxWidth().height(52.dp),
-            shape = CircleShape
+            modifier = Modifier.fillMaxWidth().height(50.dp),
+            shape = GlassShapes.pill
         ) {
             Icon(Icons.Rounded.Search, contentDescription = null, modifier = Modifier.size(20.dp))
-            Spacer(modifier = Modifier.width(8.dp))
             Text(stringResource(R.string.common_search), maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
 
-        Button(
+        GlassOutlinedButton(
             onClick = onImport,
-            modifier = Modifier.fillMaxWidth().height(52.dp),
-            shape = RoundedCornerShape(12.dp),
-            colors = ButtonDefaults.buttonColors(
-                containerColor = MaterialTheme.colorScheme.secondary,
-                contentColor = MaterialTheme.colorScheme.onSecondary
-            )
+            modifier = Modifier.fillMaxWidth().height(50.dp),
+            shape = GlassShapes.pill,
+            borderBrush = GlassTokens.SpecularBorderBrush,
         ) {
             Icon(Icons.Rounded.CloudUpload, contentDescription = null, modifier = Modifier.size(20.dp))
-            Spacer(modifier = Modifier.width(8.dp))
             Text(stringResource(R.string.common_import))
         }
 
-        // Botón Cancelar (Reemplaza a la X)
         TextButton(
             onClick = onCancel,
-            modifier = Modifier.fillMaxWidth().height(52.dp),
-            shape = RoundedCornerShape(18.dp)
+            modifier = Modifier.fillMaxWidth().height(46.dp),
+            shape = GlassShapes.md
         ) {
-            Text(stringResource(R.string.common_cancel), maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(
+                stringResource(R.string.common_cancel),
+                color = GlassTokens.TextSecondary,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
         }
     }
 }
@@ -291,13 +340,15 @@ private fun LoadingContent() {
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
         CircularWavyProgressIndicator(
-            modifier = Modifier.size(56.dp)
+            modifier = Modifier.size(56.dp),
+            color = GlassTokens.VioletPrimary,
+            trackColor = GlassTokens.FillSubtle,
         )
         Spacer(modifier = Modifier.height(24.dp))
         Text(
             text = stringResource(R.string.lyrics_searching),
-            style = MaterialTheme.typography.titleMedium,
-            color = MaterialTheme.colorScheme.onSurface
+            style = GlassTypography.cardTitle,
+            color = GlassTokens.TextPrimary
         )
     }
 }
@@ -310,16 +361,16 @@ private fun PickResultContent(
 ) {
     Text(
         text = stringResource(R.string.lyrics_found_n_matches_format).format(results.size),
-        style = MaterialTheme.typography.headlineSmall,
+        style = GlassTypography.sheetTitle,
+        color = GlassTokens.TextPrimary,
         textAlign = TextAlign.Center,
         modifier = Modifier.fillMaxWidth()
     )
 
-    Spacer(modifier = Modifier.height(24.dp))
+    Spacer(modifier = Modifier.height(20.dp))
 
-    // Lista Scrollable Optimizada
     LazyColumn(
-        modifier = Modifier.heightIn(max = 350.dp), // Altura máxima dinámica
+        modifier = Modifier.heightIn(max = 350.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),
         contentPadding = PaddingValues(bottom = 8.dp)
     ) {
@@ -337,13 +388,12 @@ private fun PickResultContent(
         }
     }
 
-    Spacer(modifier = Modifier.height(16.dp))
+    Spacer(modifier = Modifier.height(14.dp))
 
-    // Botón Cancelar al final de la lista
     TextButton(
         onClick = onCancel,
         modifier = Modifier.fillMaxWidth(),
-        colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.onSurfaceVariant)
+        colors = ButtonDefaults.textButtonColors(contentColor = GlassTokens.TextSecondary)
     ) {
         Text(stringResource(R.string.common_cancel), maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
@@ -355,25 +405,30 @@ private fun ResultItemCard(
     onClick: () -> Unit
 ) {
     val hasSyncedLyrics = !result.record.syncedLyrics.isNullOrEmpty()
-    
+
     Surface(
         onClick = onClick,
-        shape = RoundedCornerShape(16.dp),
-        color = MaterialTheme.colorScheme.surfaceContainerHighest,
-        modifier = Modifier.fillMaxWidth()
+        shape = GlassShapes.md,
+        color = if (hasSyncedLyrics) GlassTokens.FillAccent else GlassTokens.FillSubtle,
+        modifier = Modifier
+            .fillMaxWidth()
+            .border(
+                width = if (hasSyncedLyrics) 1.dp else 0.75.dp,
+                brush = if (hasSyncedLyrics) GlassTokens.VioletBorderBrush else GlassTokens.SubtleBorderBrush,
+                shape = GlassShapes.md
+            )
     ) {
         Row(
-            modifier = Modifier.padding(16.dp),
+            modifier = Modifier.padding(14.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            // Icon indicator
             Box(
                 modifier = Modifier
                     .size(40.dp)
                     .clip(CircleShape)
                     .background(
-                        if (hasSyncedLyrics) MaterialTheme.colorScheme.primaryContainer
-                        else MaterialTheme.colorScheme.surfaceVariant
+                        if (hasSyncedLyrics) GlassTokens.VioletPrimary.copy(alpha = 0.24f)
+                        else GlassTokens.FillPill
                     ),
                 contentAlignment = Alignment.Center
             ) {
@@ -381,12 +436,12 @@ private fun ResultItemCard(
                     imageVector = Icons.Rounded.MusicNote,
                     contentDescription = null,
                     modifier = Modifier.size(20.dp),
-                    tint = if (hasSyncedLyrics) MaterialTheme.colorScheme.onPrimaryContainer
-                           else MaterialTheme.colorScheme.onSurfaceVariant
+                    tint = if (hasSyncedLyrics) GlassTokens.VioletHighlight
+                           else GlassTokens.TextSecondary
                 )
             }
 
-            Spacer(modifier = Modifier.width(16.dp))
+            Spacer(modifier = Modifier.width(14.dp))
 
             Column(modifier = Modifier.weight(1f)) {
                 Row(
@@ -395,9 +450,8 @@ private fun ResultItemCard(
                 ) {
                     Text(
                         text = result.record.name,
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.SemiBold,
-                        color = MaterialTheme.colorScheme.onSurface,
+                        style = GlassTypography.cardTitle,
+                        color = GlassTokens.TextPrimary,
                         modifier = Modifier.weight(1f, fill = false),
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
@@ -405,8 +459,8 @@ private fun ResultItemCard(
                     if (hasSyncedLyrics) {
                         Surface(
                             shape = RoundedCornerShape(6.dp),
-                            color = MaterialTheme.colorScheme.primary,
-                            contentColor = MaterialTheme.colorScheme.onPrimary
+                            color = GlassTokens.VioletPrimary,
+                            contentColor = GlassTokens.TextOnAccent
                         ) {
                             Text(
                                 text = stringResource(R.string.lyrics_synced_badge),
@@ -423,8 +477,8 @@ private fun ResultItemCard(
                         result.record.artistName,
                         result.record.albumName
                     ),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    style = GlassTypography.cardSubtitle,
+                    color = GlassTokens.TextSecondary,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
@@ -454,15 +508,16 @@ fun NotFoundContent(
     Box(
         modifier = Modifier
             .size(72.dp)
-            .clip(RoundedCornerShape(20.dp))
-            .background(MaterialTheme.colorScheme.secondaryContainer),
+            .clip(GlassShapes.md)
+            .background(GlassTokens.FillAccent)
+            .border(1.dp, GlassTokens.VioletBorderBrush, GlassShapes.md),
         contentAlignment = Alignment.Center
     ) {
         Icon(
             imageVector = Icons.Rounded.SearchOff,
             contentDescription = null,
             modifier = Modifier.size(36.dp),
-            tint = MaterialTheme.colorScheme.onSecondaryContainer
+            tint = GlassTokens.VioletHighlight
         )
     }
 
@@ -470,65 +525,48 @@ fun NotFoundContent(
 
     Text(
         text = stringResource(R.string.lyrics_not_found),
-        style = MaterialTheme.typography.headlineSmall
+        style = GlassTypography.sheetTitle,
+        color = GlassTokens.TextPrimary
     )
 
     Spacer(Modifier.height(12.dp))
 
     Text(
         text = stringResource(R.string.lyrics_custom_search_hint),
-        style = MaterialTheme.typography.bodyMedium,
+        style = GlassTypography.body,
         textAlign = TextAlign.Center,
-        color = MaterialTheme.colorScheme.onSurfaceVariant
+        color = GlassTokens.TextSecondary
     )
 
     Spacer(Modifier.height(16.dp))
 
-    // Title input
-    Column(
-        verticalArrangement = Arrangement.spacedBy(4.dp)
-    ) {
-        Text(
-            text = stringResource(R.string.lyrics_custom_search_field_title),
-            color = MaterialTheme.colorScheme.primary,
-            style = MaterialTheme.typography.labelLarge
-        )
-        OutlinedTextField(
-            value = title,
-            onValueChange = { title = it },
-            placeholder = { Text(stringResource(R.string.lyrics_custom_search_field_title)) },
-            modifier = Modifier.fillMaxWidth(),
-            singleLine = true
-        )
-    }
+    GlassTextField(
+        value = title,
+        onValueChange = { title = it },
+        label = stringResource(R.string.lyrics_custom_search_field_title),
+        placeholder = stringResource(R.string.lyrics_custom_search_field_title),
+        modifier = Modifier.fillMaxWidth(),
+        shape = GlassShapes.md,
+    )
 
-    Spacer(Modifier.height(8.dp))
+    Spacer(Modifier.height(10.dp))
 
-    // Artist input
-    Column(
-        verticalArrangement = Arrangement.spacedBy(4.dp)
-    ) {
-        Text(
-            text = stringResource(R.string.lyrics_custom_search_field_artist),
-            color = MaterialTheme.colorScheme.primary,
-            style = MaterialTheme.typography.labelLarge
-        )
-        OutlinedTextField(
-            value = artist,
-            onValueChange = { artist = it },
-            placeholder = { Text(stringResource(R.string.lyrics_custom_search_field_artist)) },
-            modifier = Modifier.fillMaxWidth(),
-            singleLine = true
-        )
-    }
+    GlassTextField(
+        value = artist,
+        onValueChange = { artist = it },
+        label = stringResource(R.string.lyrics_custom_search_field_artist),
+        placeholder = stringResource(R.string.lyrics_custom_search_field_artist),
+        modifier = Modifier.fillMaxWidth(),
+        shape = GlassShapes.md,
+    )
 
-    Spacer(Modifier.height(24.dp))
+    Spacer(Modifier.height(22.dp))
 
     Column(
-        verticalArrangement = Arrangement.spacedBy(12.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
         modifier = Modifier.fillMaxWidth()
     ) {
-        Button(
+        GlassButton(
             onClick = {
                 onManualSearch(
                     title,
@@ -538,20 +576,24 @@ fun NotFoundContent(
             enabled = title.isNotBlank(),
             modifier = Modifier
                 .fillMaxWidth()
-                .height(52.dp),
-            shape = RoundedCornerShape(18.dp)
+                .height(50.dp),
+            shape = GlassShapes.pill
         ) {
             Icon(Icons.Rounded.Search, null)
-            Spacer(Modifier.width(8.dp))
             Text(stringResource(R.string.common_search))
         }
 
         TextButton(
             onClick = onCancel,
-            modifier = Modifier.fillMaxWidth().height(52.dp),
-            shape = RoundedCornerShape(18.dp)
+            modifier = Modifier.fillMaxWidth().height(46.dp),
+            shape = GlassShapes.md
         ) {
-            Text(stringResource(R.string.common_cancel), maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(
+                stringResource(R.string.common_cancel),
+                color = GlassTokens.TextSecondary,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
         }
     }
 }
@@ -564,15 +606,16 @@ private fun ErrorContent(
     Box(
         modifier = Modifier
             .size(72.dp)
-            .clip(RoundedCornerShape(20.dp))
-            .background(MaterialTheme.colorScheme.errorContainer),
+            .clip(GlassShapes.md)
+            .background(GlassTokens.FillError)
+            .border(1.dp, GlassTokens.ErrorBorderBrush, GlassShapes.md),
         contentAlignment = Alignment.Center
     ) {
         Icon(
             imageVector = Icons.Rounded.ErrorOutline,
             contentDescription = null,
             modifier = Modifier.size(36.dp),
-            tint = MaterialTheme.colorScheme.onErrorContainer
+            tint = GlassTokens.TextError
         )
     }
 
@@ -580,29 +623,25 @@ private fun ErrorContent(
 
     Text(
         text = stringResource(R.string.common_error),
-        style = MaterialTheme.typography.headlineSmall,
-        color = MaterialTheme.colorScheme.error
+        style = GlassTypography.sheetTitle,
+        color = GlassTokens.TextError
     )
 
     Spacer(modifier = Modifier.height(8.dp))
 
     Text(
         text = message,
-        style = MaterialTheme.typography.bodyLarge,
+        style = GlassTypography.body,
         textAlign = TextAlign.Center,
-        color = MaterialTheme.colorScheme.onSurfaceVariant
+        color = GlassTokens.TextSecondary
     )
 
-    Spacer(modifier = Modifier.height(32.dp))
+    Spacer(modifier = Modifier.height(28.dp))
 
-    Button(
+    GlassButton(
         onClick = onDismiss,
-        modifier = Modifier.fillMaxWidth().height(50.dp),
-        colors = ButtonDefaults.buttonColors(
-            containerColor = MaterialTheme.colorScheme.error,
-            contentColor = MaterialTheme.colorScheme.onError
-        ),
-        shape = RoundedCornerShape(18.dp)
+        modifier = Modifier.fillMaxWidth().height(48.dp),
+        shape = GlassShapes.pill
     ) {
         Text(stringResource(R.string.common_ok), maxLines = 1, overflow = TextOverflow.Ellipsis)
     }

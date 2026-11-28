@@ -1,6 +1,7 @@
 package fr.spotifeur.presentation.components.subcomps
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -26,6 +27,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
@@ -47,7 +49,8 @@ fun PlayerSeekBar(
     onSeek: (Long) -> Unit,
     onSeekPreview: ((Long?) -> Unit)? = null,
     isPlaying: Boolean,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    borderBrush: Brush? = null,
 ) {
     val hapticFeedback = LocalHapticFeedback.current
     val progressFraction = remember(currentPosition, totalDuration) {
@@ -79,13 +82,22 @@ fun PlayerSeekBar(
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .shadow(
-                elevation = 8.dp,          // nivel de sombra
-                shape = CircleShape,       // la misma forma de clip
-                clip = false               // importante: NO recortar la sombra
+            .then(
+                if (borderBrush == null) {
+                    Modifier.shadow(elevation = 8.dp, shape = CircleShape, clip = false)
+                } else {
+                    Modifier
+                }
             )
             .clip(CircleShape)
             .background(backgroundColor)
+            .then(
+                if (borderBrush != null) {
+                    Modifier.border(1.dp, borderBrush, CircleShape)
+                } else {
+                    Modifier
+                }
+            )
             .padding(horizontal = 16.dp, vertical = 0.dp),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
         verticalAlignment = Alignment.CenterVertically

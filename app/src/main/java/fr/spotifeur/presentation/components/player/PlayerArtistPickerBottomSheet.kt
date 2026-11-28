@@ -1,6 +1,8 @@
 package fr.spotifeur.presentation.components.player
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -41,6 +43,8 @@ import fr.spotifeur.R
 import fr.spotifeur.data.model.Artist
 import fr.spotifeur.data.model.Song
 import fr.spotifeur.presentation.components.SmartImage
+import fr.spotifeur.ui.glass.GlassShapes
+import fr.spotifeur.ui.glass.GlassTokens
 import fr.spotifeur.ui.theme.GoogleSansRounded
 import racra.compose.smooth_corner_rect_library.AbsoluteSmoothCornerShape
 
@@ -94,11 +98,14 @@ internal fun PlayerArtistPickerBottomSheet(
         sheetState = sheetState,
         dragHandle = {
             BottomSheetDefaults.DragHandle(
-                color = colorScheme.onSurfaceVariant.copy(alpha = 0.4f)
+                color = Color.White.copy(alpha = 0.28f)
             )
         },
-        containerColor = colorScheme.surfaceContainerHigh,
-        tonalElevation = 8.dp
+        shape = GlassShapes.sheetTop,
+        containerColor = GlassTokens.FillSheetFallback,
+        contentColor = GlassTokens.TextPrimary,
+        scrimColor = Color.Black.copy(alpha = 0.68f),
+        tonalElevation = 0.dp
     ) {
         Column(
             modifier = Modifier
@@ -112,7 +119,7 @@ internal fun PlayerArtistPickerBottomSheet(
                 style = MaterialTheme.typography.headlineMedium,
                 fontFamily = GoogleSansRounded,
                 fontWeight = FontWeight.Bold,
-                color = colorScheme.onSurface
+                color = GlassTokens.TextPrimary
             )
 
             Column(
@@ -148,31 +155,23 @@ private fun PlayerArtistShortcutCard(
 ) {
     val colorScheme = MaterialTheme.colorScheme
     val containerColor = if (isPrimary) {
-        colorScheme.secondaryContainer
+        GlassTokens.FillAccent
     } else {
-        colorScheme.surfaceContainerLow
+        GlassTokens.FillSubtle
     }
-    val contentColor = if (isPrimary) {
-        colorScheme.onSecondaryContainer
-    } else {
-        colorScheme.onSurface
-    }
+    val contentColor = GlassTokens.TextPrimary
     val labelContainerColor = if (isPrimary) {
-        colorScheme.tertiary
+        GlassTokens.VioletPrimary
     } else {
-        colorScheme.surfaceContainerHighest
+        GlassTokens.FillPill
     }
     val labelContentColor = if (isPrimary) {
-        colorScheme.onTertiary
+        GlassTokens.TextOnAccent
     } else {
-        colorScheme.onSurfaceVariant
+        GlassTokens.TextSecondary
     }
-    val avatarBackground = if (isPrimary) {
-        colorScheme.onSecondaryContainer.copy(alpha = 0.12f)
-    } else {
-        colorScheme.surfaceContainerHighest
-    }
-    val trailingContainerColor = contentColor.copy(alpha = 0.12f)
+    val avatarBackground = GlassTokens.FillSubtle
+    val trailingContainerColor = GlassTokens.FillElevatedFallback
     val avatarSize = 52.dp
 
     Surface(
@@ -180,6 +179,10 @@ private fun PlayerArtistShortcutCard(
         color = containerColor,
         contentColor = contentColor,
         shape = shape,
+        border = BorderStroke(
+            width = if (isPrimary) 1.dp else 0.75.dp,
+            brush = if (isPrimary) GlassTokens.VioletBorderBrush else GlassTokens.SubtleBorderBrush
+        ),
         modifier = Modifier.fillMaxWidth()
     ) {
         Row(

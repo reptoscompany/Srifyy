@@ -1,8 +1,15 @@
 package fr.spotifeur.presentation.components
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.MutableTransitionState
 import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.fadeIn
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -19,6 +26,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.BottomSheetDefaults
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -45,8 +53,14 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
+import fr.spotifeur.ui.glass.GlassMotionSpecs
+import fr.spotifeur.ui.glass.GlassShapes
+import fr.spotifeur.ui.glass.GlassTokens
+import fr.spotifeur.ui.glass.LocalGlassMotion
+import fr.spotifeur.ui.glass.rememberGlassBlurEnabled
 import fr.spotifeur.ui.theme.GoogleSansRounded
 import racra.compose.smooth_corner_rect_library.AbsoluteSmoothCornerShape
 import kotlin.math.roundToInt
@@ -82,15 +96,21 @@ fun TimerOptionsBottomSheet(
     var counterSliderPosition by remember { mutableStateOf(1f) }
     var isTimerMode by remember { mutableStateOf(true) } // true = timer mode, false = counter mode
 
+    val motion = LocalGlassMotion.current
+    val blurEnabled = rememberGlassBlurEnabled()
+    val contentVisible = remember { MutableTransitionState(motion.reducedMotion).apply { targetState = true } }
+
     // Animate background color
     val boxBackgroundColor by animateColorAsState(
-        targetValue = if (isSwitchEnabled) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.surfaceContainerHigh,
+        targetValue = if (isSwitchEnabled) GlassTokens.FillAccent else GlassTokens.FillSubtle,
+        animationSpec = motion.spec(GlassMotionSpecs.FastColor),
         label = "boxBackgroundColorAnimation"
     )
 
     // Animate corner radius
     val boxCornerRadius by animateDpAsState(
         targetValue = if (isSwitchEnabled) 18.dp else 50.dp,
+        animationSpec = motion.spec(GlassMotionSpecs.FastDp),
         label = "boxCornerRadiusAnimation"
     )
 
@@ -113,27 +133,43 @@ fun TimerOptionsBottomSheet(
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
-        sheetState = sheetState
+        sheetState = sheetState,
+        containerColor = if (blurEnabled) GlassTokens.FillSheet else GlassTokens.FillSheetFallback,
+        contentColor = GlassTokens.TextPrimary,
+        scrimColor = GlassTokens.OverlayScrim,
+        tonalElevation = 0.dp,
+        shape = GlassShapes.sheetTop,
+        dragHandle = { BottomSheetDefaults.DragHandle(color = Color.White.copy(alpha = 0.28f)) }
     ) {
-        Column(
-            modifier = Modifier
-                .padding(horizontal = 18.dp, vertical = 4.dp)
-                .fillMaxWidth(),
-            horizontalAlignment = Alignment.CenterHorizontally
+        AnimatedVisibility(
+            visibleState = contentVisible,
+            enter = if (motion.reducedMotion) {
+                EnterTransition.None
+            } else {
+                fadeIn(motion.spec(GlassMotionSpecs.FastFloat))
+            },
+            exit = ExitTransition.None,
         ) {
+            Column(
+                modifier = Modifier
+                    .padding(horizontal = 18.dp, vertical = 4.dp)
+                    .fillMaxWidth(),
+                horizontalAlignment = Alignment.CenterHorizontally
+            ) {
             Box(
                 modifier = Modifier
                     .background(
-                        color = MaterialTheme.colorScheme.surfaceContainerLowest,
+                        color = GlassTokens.FillSubtle,
                         shape = CircleShape
                     )
+                    .border(1.dp, GlassTokens.SpecularBorderBrush, CircleShape)
             ) {
                 Text(
                     modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
                     text = stringResource(R.string.sleep_timer_title),
                     fontFamily = GoogleSansRounded,
                     style = MaterialTheme.typography.headlineMedium,
-                    color = MaterialTheme.colorScheme.primary
+                    color = GlassTokens.VioletHighlight
                 )
             }
             Spacer(modifier = Modifier.height(16.dp))
@@ -153,7 +189,7 @@ fun TimerOptionsBottomSheet(
                 Text(
                     text = timerDisplayText,
                     style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    color = GlassTokens.TextSecondary,
                     modifier = Modifier.padding(start = 16.dp, bottom = 8.dp)
                 )
                 Box(
@@ -161,14 +197,10 @@ fun TimerOptionsBottomSheet(
                         .fillMaxWidth()
                         .padding(horizontal = 0.dp)
                         .background(
-                            color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                            shape = RoundedCornerShape(
-                                topEnd = 18.dp,
-                                topStart = 18.dp,
-                                bottomStart = 18.dp,
-                                bottomEnd = 18.dp
-                            )
+                            color = GlassTokens.FillSubtle,
+                            shape = RoundedCornerShape(18.dp)
                         )
+                        .border(0.75.dp, GlassTokens.SubtleBorderBrush, RoundedCornerShape(18.dp))
                 ) {
                     Slider(
                         value = timerSliderPosition,
@@ -191,6 +223,13 @@ fun TimerOptionsBottomSheet(
                                 onSetPredefinedTimer(selectedMinutesOnFinish)
                             }
                         },
+                        colors = SliderDefaults.colors(
+                            thumbColor = Color.White,
+                            activeTrackColor = GlassTokens.VioletPrimary,
+                            inactiveTrackColor = Color.White.copy(alpha = 0.14f),
+                            activeTickColor = Color.White.copy(alpha = 0.55f),
+                            inactiveTickColor = Color.White.copy(alpha = 0.25f)
+                        ),
                         modifier = Modifier
                             .fillMaxWidth()
                             .padding(horizontal = 14.dp, vertical = 12.dp)
@@ -203,8 +242,18 @@ fun TimerOptionsBottomSheet(
                         .fillMaxWidth()
                         .padding(horizontal = 0.dp)
                         .background(
-                            color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                            color = GlassTokens.FillSubtle,
                             shape = RoundedCornerShape(
+                                bottomEnd = 18.dp,
+                                bottomStart = 18.dp,
+                                topEnd = 6.dp,
+                                topStart = 6.dp
+                            )
+                        )
+                        .border(
+                            0.75.dp,
+                            GlassTokens.SubtleBorderBrush,
+                            RoundedCornerShape(
                                 bottomEnd = 18.dp,
                                 bottomStart = 18.dp,
                                 topEnd = 6.dp,
@@ -232,7 +281,7 @@ fun TimerOptionsBottomSheet(
                 Text(
                     text = counterDisplayText,
                     style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    color = GlassTokens.TextSecondary,
                     modifier = Modifier.padding(start = 16.dp, bottom = 8.dp)
                 )
                 Box(
@@ -240,9 +289,10 @@ fun TimerOptionsBottomSheet(
                         .fillMaxWidth()
                         .padding(horizontal = 0.dp)
                         .background(
-                            color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                            color = GlassTokens.FillSubtle,
                             shape = RoundedCornerShape(18.dp)
                         )
+                        .border(0.75.dp, GlassTokens.SubtleBorderBrush, RoundedCornerShape(18.dp))
                 ) {
                     Slider(
                         value = counterSliderPosition,
@@ -258,6 +308,13 @@ fun TimerOptionsBottomSheet(
                             onSetEndOfTrackTimer(false)
                             onPlayCounter(counterSliderPosition.toInt())
                         },
+                        colors = SliderDefaults.colors(
+                            thumbColor = Color.White,
+                            activeTrackColor = GlassTokens.VioletPrimary,
+                            inactiveTrackColor = Color.White.copy(alpha = 0.14f),
+                            activeTickColor = Color.White.copy(alpha = 0.55f),
+                            inactiveTickColor = Color.White.copy(alpha = 0.25f)
+                        ),
                         modifier = Modifier
                             .fillMaxWidth()
                             .padding(horizontal = 14.dp, vertical = 12.dp)
@@ -268,23 +325,27 @@ fun TimerOptionsBottomSheet(
             Spacer(modifier = Modifier.height(16.dp))
 
             // End of track option
+            val endOfTrackShape = AbsoluteSmoothCornerShape(
+                cornerRadiusBL = boxCornerRadius,
+                smoothnessAsPercentBR = 60,
+                cornerRadiusTR = boxCornerRadius,
+                smoothnessAsPercentTL = 60,
+                cornerRadiusTL = boxCornerRadius,
+                smoothnessAsPercentBL = 60,
+                cornerRadiusBR = boxCornerRadius,
+                smoothnessAsPercentTR = 60
+            )
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(horizontal = 0.dp)
-                    .clip(
-                        AbsoluteSmoothCornerShape(
-                            cornerRadiusBL = boxCornerRadius,
-                            smoothnessAsPercentBR = 60,
-                            cornerRadiusTR = boxCornerRadius,
-                            smoothnessAsPercentTL = 60,
-                            cornerRadiusTL = boxCornerRadius,
-                            smoothnessAsPercentBL = 60,
-                            cornerRadiusBR = boxCornerRadius,
-                            smoothnessAsPercentTR = 60
-                        )
-                    ) // Apply animated corner radius for clipping
+                    .clip(endOfTrackShape) // Apply animated corner radius for clipping
                     .background(color = boxBackgroundColor)   // Apply animated background color
+                    .border(
+                        width = if (isSwitchEnabled) 1.dp else 0.75.dp,
+                        brush = if (isSwitchEnabled) GlassTokens.VioletBorderBrush else GlassTokens.SubtleBorderBrush,
+                        shape = endOfTrackShape
+                    )
                     .clickable(
                         enabled = isTimerMode || counterSliderPosition == 1f,
                         onClick = {
@@ -303,7 +364,7 @@ fun TimerOptionsBottomSheet(
                         modifier = Modifier
                             .weight(1f)
                             .padding(end = 8.dp),
-                        color = if (isSwitchEnabled) MaterialTheme.colorScheme.onTertiary else MaterialTheme.colorScheme.onSurface // Adjust text color for contrast
+                        color = GlassTokens.TextPrimary
                     )
                     Switch(
                         checked = isSwitchEnabled,
@@ -312,17 +373,17 @@ fun TimerOptionsBottomSheet(
                             onSetEndOfTrackTimer(it)
                         },
                         colors = SwitchDefaults.colors(
-                            checkedThumbColor = MaterialTheme.colorScheme.tertiary,
-                            checkedTrackColor = MaterialTheme.colorScheme.tertiaryContainer,
-                            uncheckedThumbColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                            uncheckedTrackColor = MaterialTheme.colorScheme.surfaceVariant
+                            checkedThumbColor = GlassTokens.TextOnAccent,
+                            checkedTrackColor = GlassTokens.VioletPrimary,
+                            uncheckedThumbColor = GlassTokens.TextSecondary,
+                            uncheckedTrackColor = Color.White.copy(alpha = 0.14f)
                         ),
                         thumbContent = if (isSwitchEnabled) {
                             {
                                 Icon(
                                     imageVector = Icons.Rounded.Check,
                                     contentDescription = stringResource(R.string.sleep_timer_cd_switch_on),
-                                    tint = MaterialTheme.colorScheme.tertiaryContainer,
+                                    tint = GlassTokens.VioletPrimary,
                                     modifier = Modifier.size(SwitchDefaults.IconSize),
                                 )
                             }
@@ -352,6 +413,16 @@ fun TimerOptionsBottomSheet(
                         topEnd = 8.dp,
                         bottomEnd = 8.dp
                     ),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = GlassTokens.VioletPrimary,
+                        contentColor = GlassTokens.TextOnAccent,
+                        disabledContainerColor = GlassTokens.FillSubtle,
+                        disabledContentColor = GlassTokens.TextMuted
+                    ),
+                    border = BorderStroke(
+                        if (counterSliderPosition == 1f) 1.dp else 0.75.dp,
+                        if (counterSliderPosition == 1f) GlassTokens.VioletBorderBrush else GlassTokens.SubtleBorderBrush
+                    ),
                     modifier = Modifier
                         .weight(1f) // Give buttons equal space if desired
                         .height(buttonHeight)
@@ -371,8 +442,18 @@ fun TimerOptionsBottomSheet(
                         bottomEnd = 50.dp
                     ),
                     colors = ButtonDefaults.buttonColors(
-                        containerColor = MaterialTheme.colorScheme.errorContainer,
-                        contentColor = MaterialTheme.colorScheme.onErrorContainer
+                        containerColor = GlassTokens.FillErrorFallback,
+                        contentColor = GlassTokens.TextError,
+                        disabledContainerColor = GlassTokens.FillSubtle,
+                        disabledContentColor = GlassTokens.TextMuted
+                    ),
+                    border = BorderStroke(
+                        0.75.dp,
+                        if (activeTimerValueDisplay != null || counterSliderPosition != 1f) {
+                            GlassTokens.ErrorBorderBrush
+                        } else {
+                            GlassTokens.SubtleBorderBrush
+                        }
                     ),
                     enabled = activeTimerValueDisplay != null || counterSliderPosition != 1f,
                     modifier = Modifier
@@ -383,6 +464,7 @@ fun TimerOptionsBottomSheet(
                 }
             }
             Spacer(modifier = Modifier.height(16.dp))
+            }
         }
     }
 
@@ -396,16 +478,13 @@ fun TimerOptionsBottomSheet(
             is24Hour = true // Consistent with your previous setting (24-hour format)
         )
 
-        AlertDialog(
+        fr.spotifeur.ui.glass.GlassDialog(
             onDismissRequest = {
-                showCustomTimePicker = false // Dismiss the M3 dialog
+                showCustomTimePicker = false // Dismiss the dialog
                 // No need to call onDismiss() for the bottom sheet here,
                 // as that's handled by the confirm button or if the user specifically dismisses the bottom sheet.
             },
-            title = { Text(stringResource(R.string.sleep_timer_ui_set_custom_duration)) },
-            text = {
-                TimePicker(state = timePickerState)
-            },
+            title = stringResource(R.string.sleep_timer_ui_set_custom_duration),
             confirmButton = {
                 TextButton(
                     onClick = {
@@ -416,9 +495,10 @@ fun TimerOptionsBottomSheet(
                         if (totalMinutes > 0) { // Ensure some time is set
                             onSetPredefinedTimer(totalMinutes) // Your existing callback
                         }
-                        showCustomTimePicker = false // Dismiss the M3 dialog
+                        showCustomTimePicker = false // Dismiss the dialog
                         onDismiss() // Dismiss the bottom sheet after setting time, as per original logic
-                    }
+                    },
+                    colors = ButtonDefaults.textButtonColors(contentColor = GlassTokens.VioletHighlight)
                 ) {
                     Text(stringResource(R.string.common_ok))
                 }
@@ -426,12 +506,15 @@ fun TimerOptionsBottomSheet(
             dismissButton = {
                 TextButton(
                     onClick = {
-                        showCustomTimePicker = false // Dismiss the M3 dialog
-                    }
+                        showCustomTimePicker = false // Dismiss the dialog
+                    },
+                    colors = ButtonDefaults.textButtonColors(contentColor = GlassTokens.TextSecondary)
                 ) {
                     Text(stringResource(R.string.common_cancel), maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
             }
-        )
+        ) {
+            TimePicker(state = timePickerState)
+        }
     }
 }

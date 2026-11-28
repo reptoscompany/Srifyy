@@ -137,8 +137,10 @@ fun SpotifeurTheme(
     }
 
     SpotifeurStatusBarStyle(
-        color = finalColorScheme.background,
-        navigationColor = finalColorScheme.background
+        color = fr.spotifeur.ui.glass.GlassTokens.CanvasObsidian,
+        useDarkIcons = false,
+        navigationColor = Color.Transparent,
+        useDarkNavigationIcons = false,
     )
 
     CompositionLocalProvider(LocalSpotifeurDarkTheme provides darkTheme) {
