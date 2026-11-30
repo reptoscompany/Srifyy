@@ -64,6 +64,14 @@ class GitHubReleaseTest {
             "SRIFYY-v1.6.1.apk",
             GitHubRelease.parse(release(asset("arm.apk"), asset("SRIFYY-v1.6.1.apk")).toString())!!.apk!!.name,
         )
+        assertEquals(
+            "custom-signed-release.apk",
+            GitHubRelease.parse(release(asset("app-debug.apk"), asset("custom-signed-release.apk")).toString())!!.apk!!.name,
+        )
+        assertEquals(
+            "SRIFYY-universal.apk",
+            GitHubRelease.parse(release(asset("SRIFYY-arm64.apk"), asset("SRIFYY-universal.apk")).toString())!!.apk!!.name,
+        )
         assertNull(GitHubRelease.parse(release(asset("SRIFYY-v1.6.1.apk").put("state", "new")).toString())!!.apk)
         assertNull(GitHubRelease.parse(release(asset("SRIFYY-v1.6.1.zip")).toString())!!.apk)
     }

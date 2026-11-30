@@ -5,9 +5,11 @@ import android.content.pm.PackageInfo
 import android.content.pm.PackageManager
 import android.os.Build
 import android.os.SystemClock
+import android.util.Log
 import androidx.core.content.pm.PackageInfoCompat
 import fr.spotifeur.BuildConfig
 import fr.spotifeur.data.NetworkMonitor
+import fr.spotifeur.data.diagnostics.DiagnosticLog
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -80,6 +82,254 @@ private class UpdateCheckException(
     message: String,
 ) : IOException(message)
 
+internal const val UPDATE_LOG_TAG = "SRIFYY_UPDATE"
+
+internal interface UpdateLogger {
+    fun info(message: String)
+    fun error(message: String, throwable: Throwable? = null)
+}
+
+internal object AndroidUpdateLogger : UpdateLogger {
+    override fun info(message: String) {
+        runCatching { Log.i(UPDATE_LOG_TAG, message) }
+        DiagnosticLog.record("update", message)
+    }
+
+    override fun error(message: String, throwable: Throwable?) {
+        runCatching {
+            if (throwable != null) Log.e(UPDATE_LOG_TAG, message, throwable)
+            else Log.e(UPDATE_LOG_TAG, message)
+        }
+        DiagnosticLog.record("update", message)
+    }
+}
+
+internal sealed interface ReleaseCheckResult {
+    data class UpdateAvailable(
+        val release: GitHubRelease,
+        val rawReleaseJson: String,
+        val rawMetadataJson: String?,
+    ) : ReleaseCheckResult
+
+    data class NoUpdate(
+        val release: GitHubRelease? = null,
+        val rawReleaseJson: String? = null,
+        val rawMetadataJson: String? = null,
+        val reason: String,
+    ) : ReleaseCheckResult
+
+    data class Failed(
+        val reason: FailureReason,
+        val detail: String,
+        val error: Throwable? = null,
+    ) : ReleaseCheckResult
+}
+
+internal object GitHubReleaseChecker {
+    private const val MAX_RELEASE_BYTES = 2 * 1024 * 1024
+    private const val MAX_METADATA_BYTES = 256 * 1024
+
+    fun checkLatest(
+        client: OkHttpClient,
+        latestApiUrl: String = GitHubRelease.LATEST_API,
+        installedVersionName: String,
+        installedVersionCode: Long,
+        enforceRepoHost: Boolean = true,
+        userAgent: String = "SRIFYY/$installedVersionName",
+        onCallCreated: (Call) -> Unit = {},
+        onCallFinished: (Call) -> Unit = {},
+        logger: UpdateLogger = AndroidUpdateLogger,
+    ): ReleaseCheckResult {
+        logger.info(
+            "Update check started endpoint=$latestApiUrl installedVersion=$installedVersionName installedVersionCode=$installedVersionCode",
+        )
+        val call = client.newCall(
+            Request.Builder()
+                .url(latestApiUrl)
+                .header("User-Agent", userAgent)
+                .header("Accept", "application/vnd.github+json")
+                .build(),
+        )
+        onCallCreated(call)
+        return try {
+            val rawReleaseJson: String
+            call.execute().use { response ->
+                val remaining = response.header("X-RateLimit-Remaining") ?: "unknown"
+                logger.info("GitHub API response code=${response.code} rateLimitRemaining=$remaining")
+                if (response.code == 404) {
+                    logger.info(
+                        "No published GitHub release found (HTTP 404); installedVersionCode=$installedVersionCode decision=NO_PUBLISHED_RELEASE",
+                    )
+                    return ReleaseCheckResult.NoUpdate(reason = "NO_PUBLISHED_RELEASE")
+                }
+                if (!response.isSuccessful) {
+                    val reason = AppUpdater.classifyHttpFailure(
+                        code = response.code,
+                        rateLimitRemaining = response.header("X-RateLimit-Remaining"),
+                        retryAfter = response.header("Retry-After"),
+                    )
+                    val detail = "Release request failed with HTTP ${response.code}"
+                    logger.error("Update check failed reason=${reason.name} detail=$detail")
+                    return ReleaseCheckResult.Failed(reason = reason, detail = detail)
+                }
+                val body = response.body ?: return ReleaseCheckResult.Failed(
+                    reason = FailureReason.INVALID_RELEASE,
+                    detail = "Missing release response body",
+                ).also { logger.error("Update check failed reason=${it.reason.name} detail=${it.detail}") }
+                rawReleaseJson = readBoundedUtf8(body.byteStream(), body.contentLength(), MAX_RELEASE_BYTES)
+            }
+
+            when (val inspected = GitHubRelease.inspect(rawReleaseJson, trustedRepoOnly = enforceRepoHost)) {
+                is ReleaseInspectionResult.Invalid -> {
+                    logger.error("Update check failed reason=${FailureReason.INVALID_RELEASE.name} detail=${inspected.reason}")
+                    ReleaseCheckResult.Failed(FailureReason.INVALID_RELEASE, inspected.reason)
+                }
+                is ReleaseInspectionResult.IgnoredUnstable -> {
+                    logger.info(
+                        "Ignored release tag=${inspected.tag} draft=${inspected.draft} prerelease=${inspected.prerelease} installedVersionCode=$installedVersionCode decision=IGNORED_UNSTABLE",
+                    )
+                    ReleaseCheckResult.NoUpdate(reason = "IGNORED_UNSTABLE")
+                }
+                is ReleaseInspectionResult.Valid -> {
+                    var resolved = inspected.release
+                    var rawMetadataJson: String? = null
+                    val metadataUrl = resolved.metadataUrl
+                    if (metadataUrl != null) {
+                        val metadataOutcome = fetchOptionalMetadata(
+                            client = client,
+                            metadataUrl = metadataUrl,
+                            release = resolved,
+                            enforceRepoHost = enforceRepoHost,
+                            userAgent = userAgent,
+                            onCallCreated = onCallCreated,
+                            onCallFinished = onCallFinished,
+                            logger = logger,
+                        )
+                        if (metadataOutcome is MetadataFetchResult.Rejected) {
+                            logger.error("Update check failed reason=${FailureReason.INVALID_RELEASE.name} detail=${metadataOutcome.detail}")
+                            return ReleaseCheckResult.Failed(FailureReason.INVALID_RELEASE, metadataOutcome.detail)
+                        } else if (metadataOutcome is MetadataFetchResult.Merged) {
+                            resolved = metadataOutcome.release
+                            rawMetadataJson = metadataOutcome.rawJson
+                        }
+                    }
+
+                    logger.info(
+                        "Latest release tag=${resolved.tag} versionName=${resolved.versionName} installedVersionCode=$installedVersionCode latestVersionCode=${resolved.versionCode?.toString() ?: "unspecified"} apk=${resolved.apk?.let { "${it.name} (${it.bytes} bytes)" } ?: "MISSING"}",
+                    )
+                    val eligible = GitHubRelease.isUpdateEligible(
+                        release = resolved,
+                        installedVersionName = installedVersionName,
+                        installedVersionCode = installedVersionCode,
+                    )
+                    if (eligible) {
+                        logger.info(
+                            "Update decision=UPDATE_AVAILABLE tag=${resolved.tag} installedVersionCode=$installedVersionCode latestVersionCode=${resolved.versionCode?.toString() ?: "unspecified"} apkPresent=${resolved.apk != null}",
+                        )
+                        ReleaseCheckResult.UpdateAvailable(
+                            release = resolved,
+                            rawReleaseJson = rawReleaseJson,
+                            rawMetadataJson = rawMetadataJson,
+                        )
+                    } else {
+                        logger.info(
+                            "Update decision=UP_TO_DATE tag=${resolved.tag} installedVersionCode=$installedVersionCode latestVersionCode=${resolved.versionCode?.toString() ?: "unspecified"}",
+                        )
+                        ReleaseCheckResult.NoUpdate(
+                            release = resolved,
+                            rawReleaseJson = rawReleaseJson,
+                            rawMetadataJson = rawMetadataJson,
+                            reason = "UP_TO_DATE",
+                        )
+                    }
+                }
+            }
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (exception: UpdateCheckException) {
+            logger.error("Update check failed reason=${exception.reason.name} detail=${exception.message}", exception)
+            ReleaseCheckResult.Failed(exception.reason, exception.message ?: exception.javaClass.simpleName, exception)
+        } catch (exception: Exception) {
+            val detail = "${exception.javaClass.simpleName}: ${exception.message}"
+            logger.error("Update check failed reason=${FailureReason.NETWORK.name} detail=$detail", exception)
+            ReleaseCheckResult.Failed(FailureReason.NETWORK, detail, exception)
+        } finally {
+            onCallFinished(call)
+        }
+    }
+
+    private sealed interface MetadataFetchResult {
+        data class Merged(val release: GitHubRelease, val rawJson: String) : MetadataFetchResult
+        data object Skipped : MetadataFetchResult
+        data class Rejected(val detail: String) : MetadataFetchResult
+    }
+
+    private fun fetchOptionalMetadata(
+        client: OkHttpClient,
+        metadataUrl: String,
+        release: GitHubRelease,
+        enforceRepoHost: Boolean,
+        userAgent: String,
+        onCallCreated: (Call) -> Unit,
+        onCallFinished: (Call) -> Unit,
+        logger: UpdateLogger,
+    ): MetadataFetchResult {
+        if (enforceRepoHost && !GitHubRelease.isRepositoryUrl(metadataUrl, "/releases/download/")) {
+            return MetadataFetchResult.Rejected("Untrusted metadata URL")
+        }
+        val call = client.newCall(
+            Request.Builder().url(metadataUrl).header("User-Agent", userAgent).build(),
+        )
+        onCallCreated(call)
+        return try {
+            call.execute().use { response ->
+                if (!response.isSuccessful) {
+                    logger.info("Optional metadata fetch skipped HTTP ${response.code} for tag=${release.tag}")
+                    return MetadataFetchResult.Skipped
+                }
+                val body = response.body ?: return MetadataFetchResult.Skipped
+                val json = readBoundedUtf8(body.byteStream(), body.contentLength(), MAX_METADATA_BYTES)
+                val parsed = ReleaseMetadata.parse(json)
+                    ?: return MetadataFetchResult.Rejected("Malformed srifyy-release.json metadata")
+                val merged = release.mergeMetadata(parsed)
+                    ?: return MetadataFetchResult.Rejected("Mismatched srifyy-release.json metadata")
+                MetadataFetchResult.Merged(merged, json)
+            }
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (exception: Exception) {
+            logger.info("Optional metadata fetch failed (${exception.javaClass.simpleName}), falling back to GitHub release payload")
+            MetadataFetchResult.Skipped
+        } finally {
+            onCallFinished(call)
+        }
+    }
+
+    internal fun readBoundedUtf8(
+        input: java.io.InputStream,
+        declaredLength: Long,
+        maxBytes: Int,
+    ): String {
+        if (declaredLength > maxBytes) {
+            throw UpdateCheckException(FailureReason.INVALID_RELEASE, "Response too large")
+        }
+        val bytes = input.use { stream ->
+            val output = ByteArrayOutputStream()
+            val buffer = ByteArray(8192)
+            while (true) {
+                val count = stream.read(buffer)
+                if (count < 0) break
+                if (output.size() + count > maxBytes) {
+                    throw UpdateCheckException(FailureReason.INVALID_RELEASE, "Response too large")
+                }
+                output.write(buffer, 0, count)
+            }
+            output.toByteArray()
+        }
+        return bytes.toString(Charsets.UTF_8)
+    }
+}
+
 /** Independent of the player and Spotify credentials; one operation per application process. */
 internal class AppUpdater private constructor(context: Context) {
     private val app = context.applicationContext
@@ -87,7 +337,15 @@ internal class AppUpdater private constructor(context: Context) {
     private val client = OkHttpClient.Builder()
         .connectTimeout(15, TimeUnit.SECONDS)
         .readTimeout(30, TimeUnit.SECONDS)
+        .followRedirects(true)
         .followSslRedirects(false)
+        .addNetworkInterceptor { chain ->
+            val request = chain.request()
+            if (!request.url.isHttps) {
+                throw UpdateCheckException(FailureReason.INVALID_RELEASE, "Blocked non-HTTPS update request")
+            }
+            chain.proceed(request)
+        }
         .build()
     private val mutable = MutableStateFlow<UpdateState>(UpdateState.Idle)
     val state = mutable.asStateFlow()
@@ -122,6 +380,7 @@ internal class AppUpdater private constructor(context: Context) {
             return
         }
         if (!NetworkMonitor.online.value) {
+            AndroidUpdateLogger.info("Update check skipped: device/app offline manual=$manual onAppOpen=$onAppOpen")
             if (manual) {
                 summaryMutable.value = summaryMutable.value.copy(
                     outcome = CheckOutcome.OFFLINE,
@@ -138,48 +397,76 @@ internal class AppUpdater private constructor(context: Context) {
 
         job = scope.launch {
             try {
-                val release = withContext(Dispatchers.IO) { fetchLatestRelease() }
-                val checkedAt = System.currentTimeMillis()
-                val installedVersion = Version.parse(BuildConfig.VERSION_NAME)
                 val installedCode = installedVersionCode()
+                val result = withContext(Dispatchers.IO) {
+                    GitHubReleaseChecker.checkLatest(
+                        client = client,
+                        latestApiUrl = GitHubRelease.LATEST_API,
+                        installedVersionName = BuildConfig.VERSION_NAME,
+                        installedVersionCode = installedCode,
+                        enforceRepoHost = true,
+                        onCallCreated = { activeCall.set(it) },
+                        onCallFinished = { activeCall.compareAndSet(it, null) },
+                    )
+                }
+                val checkedAt = System.currentTimeMillis()
 
-                if (release != null && installedVersion != null &&
-                    GitHubRelease.isUpdateEligible(release, BuildConfig.VERSION_NAME, installedCode)
-                ) {
-                    summaryMutable.value = UpdateSummary(
-                        lastCheckedAtMs = checkedAt,
-                        outcome = CheckOutcome.UPDATE_AVAILABLE,
-                        latestRelease = release,
-                        errorReason = null,
-                    )
-                    val due = if (onAppOpen) {
-                        sessionDismissedTag != release.tag
-                    } else {
-                        UpdateReminder.shouldOfferAutomatically(
-                            release = release,
-                            dismissedTag = preferences.getString(KEY_DISMISSED_VERSION, null),
-                            dismissedAt = preferences.getLong(KEY_DISMISSED_AT, 0L),
-                            sessionDismissedTag = sessionDismissedTag,
-                            nowMs = checkedAt,
+                when (result) {
+                    is ReleaseCheckResult.UpdateAvailable -> {
+                        cacheReleasePayload(result.rawReleaseJson, result.rawMetadataJson)
+                        summaryMutable.value = UpdateSummary(
+                            lastCheckedAtMs = checkedAt,
+                            outcome = CheckOutcome.UPDATE_AVAILABLE,
+                            latestRelease = result.release,
+                            errorReason = null,
                         )
+                        val due = if (onAppOpen) {
+                            sessionDismissedTag != result.release.tag
+                        } else {
+                            UpdateReminder.shouldOfferAutomatically(
+                                release = result.release,
+                                dismissedTag = preferences.getString(KEY_DISMISSED_VERSION, null),
+                                dismissedAt = preferences.getLong(KEY_DISMISSED_AT, 0L),
+                                sessionDismissedTag = sessionDismissedTag,
+                                nowMs = checkedAt,
+                            )
+                        }
+                        if (manual || due) {
+                            mutable.value = UpdateState.Available(result.release)
+                        } else {
+                            AndroidUpdateLogger.info("Update decision=SUPPRESSED_FOR_SESSION tag=${result.release.tag}")
+                            showNotesAfterUpgrade()
+                        }
                     }
-                    if (manual || due) {
-                        mutable.value = UpdateState.Available(release)
-                    } else {
-                        showNotesAfterUpgrade()
+                    is ReleaseCheckResult.NoUpdate -> {
+                        cleanObsoleteUpdates()
+                        result.rawReleaseJson?.let { cacheReleasePayload(it, result.rawMetadataJson) }
+                        summaryMutable.value = UpdateSummary(
+                            lastCheckedAtMs = checkedAt,
+                            outcome = CheckOutcome.UP_TO_DATE,
+                            latestRelease = result.release ?: previousSummary.latestRelease,
+                            errorReason = null,
+                        )
+                        if (manual) {
+                            mutable.value = UpdateState.Current
+                        } else {
+                            showNotesAfterUpgrade()
+                        }
                     }
-                } else {
-                    cleanObsoleteUpdates()
-                    summaryMutable.value = UpdateSummary(
-                        lastCheckedAtMs = checkedAt,
-                        outcome = CheckOutcome.UP_TO_DATE,
-                        latestRelease = release,
-                        errorReason = null,
-                    )
-                    if (manual) {
-                        mutable.value = UpdateState.Current
-                    } else {
-                        showNotesAfterUpgrade()
+                    is ReleaseCheckResult.Failed -> {
+                        val outcome = if (result.reason == FailureReason.RATE_LIMITED) {
+                            CheckOutcome.RATE_LIMITED
+                        } else {
+                            CheckOutcome.FAILED
+                        }
+                        summaryMutable.value = previousSummary.copy(
+                            lastCheckedAtMs = if (previousSummary.lastCheckedAtMs > 0L) previousSummary.lastCheckedAtMs else checkedAt,
+                            outcome = outcome,
+                            errorReason = result.reason,
+                        )
+                        if (manual) {
+                            mutable.value = UpdateState.Failed(reason = result.reason)
+                        }
                     }
                 }
             } catch (cancelled: CancellationException) {
@@ -187,17 +474,6 @@ internal class AppUpdater private constructor(context: Context) {
                     summaryMutable.value = previousSummary
                 }
                 throw cancelled
-            } catch (error: Exception) {
-                val reason = (error as? UpdateCheckException)?.reason ?: FailureReason.NETWORK
-                val outcome = if (reason == FailureReason.RATE_LIMITED) CheckOutcome.RATE_LIMITED else CheckOutcome.FAILED
-                summaryMutable.value = previousSummary.copy(
-                    lastCheckedAtMs = if (previousSummary.lastCheckedAtMs > 0L) previousSummary.lastCheckedAtMs else System.currentTimeMillis(),
-                    outcome = outcome,
-                    errorReason = reason,
-                )
-                if (manual) {
-                    mutable.value = UpdateState.Failed(reason = reason)
-                }
             }
         }
     }
@@ -223,24 +499,6 @@ internal class AppUpdater private constructor(context: Context) {
         if (installed != null && installed.notes.isNotBlank()) {
             mutable.value = UpdateState.Notes(installed)
         }
-    }
-
-    private fun fetchLatestRelease(): GitHubRelease? {
-        val fetched = fetchRelease(GitHubRelease.LATEST_API) ?: return null
-        val (release, rawReleaseJson) = fetched
-        var resolved = release
-        var rawMetadataJson: String? = null
-        val metadataUrl = release.metadataUrl
-        if (metadataUrl != null) {
-            val metadataBytes = fetchTextAsset(metadataUrl, MAX_METADATA_BYTES)
-            val metadata = ReleaseMetadata.parse(metadataBytes)
-                ?: throw UpdateCheckException(FailureReason.INVALID_RELEASE, "Invalid release metadata")
-            resolved = release.mergeMetadata(metadata)
-                ?: throw UpdateCheckException(FailureReason.INVALID_RELEASE, "Mismatched release metadata")
-            rawMetadataJson = metadataBytes
-        }
-        cacheReleasePayload(rawReleaseJson, rawMetadataJson)
-        return resolved
     }
 
     private fun fetchRelease(url: String): Pair<GitHubRelease, String>? {
@@ -321,16 +579,23 @@ internal class AppUpdater private constructor(context: Context) {
     }
 
     fun download(release: GitHubRelease) {
-        val asset = release.apk ?: return
+        val asset = release.apk ?: run {
+            AndroidUpdateLogger.error("Download blocked: missing APK asset for tag=${release.tag}")
+            mutable.value = UpdateState.Failed(release, FailureReason.INVALID_RELEASE)
+            return
+        }
         if (job?.isActive == true) return
         if (!NetworkMonitor.online.value) {
+            AndroidUpdateLogger.error("Download skipped: offline tag=${release.tag}")
             mutable.value = UpdateState.Failed(release, FailureReason.OFFLINE)
             return
         }
         if (!GitHubRelease.isRepositoryUrl(asset.url, "/releases/download/")) {
+            AndroidUpdateLogger.error("Download blocked: untrusted APK asset URL for tag=${release.tag}")
             mutable.value = UpdateState.Failed(release, FailureReason.INVALID_RELEASE)
             return
         }
+        AndroidUpdateLogger.info("APK download started tag=${release.tag} asset=${asset.name} bytes=${asset.bytes}")
         mutable.value = UpdateState.Downloading(release, 0, asset.bytes)
         job = scope.launch {
             try {

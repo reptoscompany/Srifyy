@@ -3,6 +3,12 @@ package fr.spotifeur.update
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import org.json.JSONObject
 
+internal sealed interface ReleaseInspectionResult {
+    data class Valid(val release: GitHubRelease) : ReleaseInspectionResult
+    data class IgnoredUnstable(val tag: String, val draft: Boolean, val prerelease: Boolean) : ReleaseInspectionResult
+    data class Invalid(val reason: String) : ReleaseInspectionResult
+}
+
 internal data class GitHubRelease(
     val tag: String,
     val notes: String,
@@ -14,6 +20,8 @@ internal data class GitHubRelease(
     val versionCode: Long? = null,
     val mandatory: Boolean = false,
     val publishedAt: String = "",
+    val versionName: String = Version.parse(tag)?.toString()
+        ?: tag.trim().removePrefix("v").removePrefix("V"),
 ) {
     fun withResolvedSha256(sha256: String): GitHubRelease {
         val currentApk = apk ?: return this
@@ -39,6 +47,7 @@ internal data class GitHubRelease(
             notes = notes.ifBlank { metadata.releaseNotes.orEmpty() },
             versionCode = metadata.versionCode,
             mandatory = metadata.mandatory,
+            versionName = metadata.versionName,
         )
     }
 
@@ -55,13 +64,31 @@ internal data class GitHubRelease(
             "metadata.json",
         )
         private val SHA256_HEX = Regex("^[0-9a-fA-F]{64}$")
+        private val BODY_VERSION_CODE_PATTERN = Regex(
+            "(?im)(?:versionCode|version_code)\\s*[:=]\\s*([0-9]{1,9})\\b",
+        )
 
-        fun parse(json: String): GitHubRelease? {
-            val root = runCatching { JSONObject(json) }.getOrNull() ?: return null
-            if (root.optBoolean("draft") || root.optBoolean("prerelease")) return null
-            val tag = root.optString("tag_name")
-            val version = Version.parse(tag) ?: return null
-            val page = root.optString("html_url").takeIf { isRepositoryUrl(it, "/releases/tag/") } ?: LATEST_PAGE
+        fun inspect(json: String, trustedRepoOnly: Boolean = true): ReleaseInspectionResult {
+            val root = runCatching { JSONObject(json) }.getOrNull()
+                ?: return ReleaseInspectionResult.Invalid("Malformed JSON release payload")
+            val tag = root.optString("tag_name").trim()
+            val isDraft = root.optBoolean("draft", false)
+            val isPrerelease = root.optBoolean("prerelease", false)
+            if (isDraft || isPrerelease) {
+                return ReleaseInspectionResult.IgnoredUnstable(tag = tag, draft = isDraft, prerelease = isPrerelease)
+            }
+            if (tag.isEmpty()) {
+                return ReleaseInspectionResult.Invalid("Missing tag_name in GitHub release response")
+            }
+            val version = Version.parse(tag)
+                ?: return ReleaseInspectionResult.Invalid("Unsupported release tag version format: $tag")
+
+            val htmlUrl = root.optString("html_url")
+            val page = if (!trustedRepoOnly && htmlUrl.startsWith("http")) {
+                htmlUrl
+            } else {
+                htmlUrl.takeIf { isRepositoryUrl(it, "/releases/tag/") } ?: LATEST_PAGE
+            }
             val assets = root.optJSONArray("assets")
 
             val apks = mutableListOf<ReleaseApk>()
@@ -70,9 +97,10 @@ internal data class GitHubRelease(
 
             for (index in 0 until (assets?.length() ?: 0)) {
                 val asset = assets?.optJSONObject(index) ?: continue
-                val name = asset.optString("name")
-                val url = asset.optString("browser_download_url")
-                if (!isRepositoryUrl(url, "/releases/download/")) continue
+                val name = asset.optString("name").trim()
+                val url = asset.optString("browser_download_url").trim()
+                if (name.isEmpty() || url.isEmpty()) continue
+                if (trustedRepoOnly && !isRepositoryUrl(url, "/releases/download/")) continue
                 if (asset.optString("state", "uploaded") != "uploaded") continue
 
                 when {
@@ -94,28 +122,52 @@ internal data class GitHubRelease(
                 }
             }
 
-            // Never guess between split builds, alternative signing keys or architectures.
-            val expected = "SRIFYY-v$version.apk"
-            val apk = apks.singleOrNull { it.name.equals(expected, ignoreCase = true) }
-                ?: apks.singleOrNull()
+            val apk = selectBestApkAsset(apks, version)
             val checksumUrl = if (apk != null) {
                 checksums.firstOrNull { it.first.equals("${apk.name}.sha256", ignoreCase = true) }?.second
                     ?: checksums.singleOrNull()?.second
             } else {
                 null
             }
+            val notes = root.optString("body").takeUnless { it == "null" }.orEmpty()
+            val bodyVersionCode = BODY_VERSION_CODE_PATTERN.find(notes)
+                ?.groupValues?.getOrNull(1)?.toLongOrNull()?.takeIf { it > 0L }
 
-            return GitHubRelease(
-                tag = tag,
-                notes = root.optString("body").takeUnless { it == "null" }.orEmpty(),
-                page = page,
-                apk = apk,
-                title = root.optString("name").takeUnless { it == "null" }.orEmpty(),
-                metadataUrl = metadataUrl,
-                checksumUrl = checksumUrl,
-                publishedAt = root.optString("published_at").takeUnless { it == "null" }.orEmpty(),
+            return ReleaseInspectionResult.Valid(
+                GitHubRelease(
+                    tag = tag,
+                    notes = notes,
+                    page = page,
+                    apk = apk,
+                    title = root.optString("name").takeUnless { it == "null" }.orEmpty(),
+                    metadataUrl = metadataUrl,
+                    checksumUrl = checksumUrl,
+                    versionCode = bodyVersionCode,
+                    publishedAt = root.optString("published_at").takeUnless { it == "null" }.orEmpty(),
+                    versionName = version.toString(),
+                )
             )
         }
+
+        internal fun selectBestApkAsset(apks: List<ReleaseApk>, version: Version): ReleaseApk? {
+            if (apks.isEmpty()) return null
+            val expected = "SRIFYY-v$version.apk"
+            apks.singleOrNull { it.name.equals(expected, ignoreCase = true) }?.let { return it }
+
+            val releaseCandidates = apks.filterNot { asset ->
+                val lower = asset.name.lowercase()
+                lower.contains("-debug") || lower.contains("_debug") || lower.contains("androidtest")
+            }
+            if (releaseCandidates.size == 1) return releaseCandidates.first()
+
+            val universalCandidates = releaseCandidates.filter { it.name.contains("universal", ignoreCase = true) }
+            if (universalCandidates.size == 1) return universalCandidates.first()
+
+            return apks.singleOrNull()
+        }
+
+        fun parse(json: String): GitHubRelease? =
+            (inspect(json, trustedRepoOnly = true) as? ReleaseInspectionResult.Valid)?.release
 
         fun isUpdateEligible(
             release: GitHubRelease,
