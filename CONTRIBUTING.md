@@ -1,33 +1,89 @@
-# Contributing to Spotifeur
+# Contributing to SRIFYY
 
-Thanks for considering a contribution.
+Thank you for your interest in contributing to SRIFYY! We appreciate everyone who takes the time to improve the project.
 
-## Ways to help
+Whether you're reporting a bug, suggesting a feature, improving documentation, or submitting code, your contributions are welcome.
 
-- Report bugs with clear steps to reproduce.
-- Test the app on other Android devices and versions.
-- Improve the protocol notes in [`protocol/`](protocol/), with the evidence level stated (static, tested with doubles, or live).
-- Improve the build, the CI or the documentation.
-- Fix bugs in playback, offline storage, the library or the interface.
+## Ways to Help
 
-## Before opening an issue
+There are several ways you can contribute to SRIFYY:
 
-Include:
+- **Report Bugs:** Identify and report issues, crashes, or unexpected behavior.
+- **Suggest Features:** Share ideas that could improve the music-listening experience.
+- **Improve Documentation:** Help make project documentation clearer and more useful.
+- **Submit Code:** Fix bugs, optimize performance, or implement approved features.
+- **UI/UX Improvements:** Suggest improvements to the Midnight Glass design system.
+- **Testing:** Test new builds and report compatibility or playback issues.
 
-- the Spotifeur version or commit;
-- your Android version and device model;
-- whether you built it with the native engine or with `-PnativeRuntime=false`;
-- steps to reproduce;
-- relevant `adb logcat` output, **with tokens, usernames and email addresses removed**.
+## Before Contributing
 
-## Pull requests
+Before starting work:
 
-1. Keep the change focused and explain why it is needed.
-2. Run `./gradlew :app:testDebugUnitTest :app:lintDebug` (add `-PnativeRuntime=false` if you do not have the Spotify APKM).
-3. For audio changes, check the decoded signal, not only the player state: past the unencrypted lead-in, after a seek, and across a track transition. See [`native-runtime/README.md`](native-runtime/README.md).
-4. Write code, comments and documentation in English. New user-facing strings go in `res/values/` (English) and `res/values-fr/` (French).
+1. Check existing issues and pull requests to avoid duplicate work.
+2. Clearly describe the problem or feature you want to address.
+3. For major changes, open an issue first to discuss the proposed approach.
+4. Make sure your changes are relevant to the SRIFYY project.
 
-## What will not be accepted
+## Development Guidelines
 
-- Anything that bypasses Premium restrictions, shares accounts or extracts decrypted audio.
-- A switch to the public Web API, App Remote or the installed Spotify app as a dependency.
+When contributing code:
+
+- Follow the existing Kotlin and Jetpack Compose coding conventions.
+- Keep code clean, readable, and maintainable.
+- Avoid unnecessary dependencies.
+- Preserve existing application functionality.
+- Do not introduce hardcoded API keys, passwords, or private credentials.
+- Respect the existing application architecture and design system.
+
+## Pull Request Guidelines
+
+When submitting a pull request:
+
+1. Provide a clear and descriptive title.
+2. Explain what you changed and why.
+3. Include screenshots for UI changes when appropriate.
+4. Mention related issues.
+5. Test your changes before submitting.
+6. Keep pull requests focused on a specific improvement.
+
+## Testing
+
+Before submitting changes, run the relevant project checks:
+
+- Build the Android application.
+- Run available unit tests.
+- Run Android lint checks.
+- Verify playback and navigation if your changes affect them.
+
+Please include any known limitations in your pull request.
+
+## Code of Conduct
+
+All contributors are expected to follow the project's [Code of Conduct](CODE_OF_CONDUCT.md).
+
+We expect respectful communication, constructive feedback, and collaboration.
+
+## Security
+
+If you discover a security vulnerability, do not publish sensitive exploit details or credentials in a public issue.
+
+Contact the project maintainer privately through an appropriate GitHub communication channel.
+
+## License and Contributions
+
+By submitting a contribution, you confirm that you have the right to submit the work and that it does not knowingly violate another person's intellectual property rights.
+
+Contributions are subject to the project's applicable license and maintainer approval.
+
+## Questions and Support
+
+For questions, bug reports, or feature discussions, visit:
+
+- **GitHub Repository:** https://github.com/reptoscompany/Srifyy
+- **Official Website:** https://reptoscompany.github.io/Srifyy/
+
+---
+
+Thank you for helping make SRIFYY better!
+
+**SRIFYY — Your Music. Your Vibe. Your Experience.**
