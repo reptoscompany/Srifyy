@@ -9,6 +9,8 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateDpAsState
@@ -111,6 +113,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
 import fr.spotifeur.R
+import fr.spotifeur.data.preferences.AppSettings
 import fr.spotifeur.presentation.components.CastBottomSheet
 import fr.spotifeur.utils.LyricsUtils
 import fr.spotifeur.utils.LyricsImportValidationResult
@@ -315,6 +318,20 @@ fun FullPlayerContent(
     val artworkAccent = LocalMaterialTheme.current.primary.takeIf {
         it != Color.Transparent && it != Color.Unspecified
     } ?: GlassTokens.VioletAccent
+    val artworkSecondaryAccent = LocalMaterialTheme.current.tertiary.takeIf {
+        it != Color.Transparent && it != Color.Unspecified
+    } ?: artworkAccent
+    val (visualizerState, visualizerPalette) = rememberActiveVisualizerController(
+        enabled = appSettings.visualizerEnabled,
+        style = appSettings.visualizerStyle,
+        accent = appSettings.visualizerAccent,
+        artworkPrimary = artworkAccent,
+        artworkSecondary = artworkSecondaryAccent,
+        allowRealtimeUpdates = allowRealtimeUpdates,
+        expansionFractionProvider = expansionFractionProvider,
+        isPlayingProvider = isPlayingProvider,
+        showLyricsSheet = showLyricsSheet,
+    )
     val playerOnBaseColor = GlassTokens.TextPrimary
     val playerAccentColor = GlassTokens.TextPrimary
     val playerOnAccentColor = GlassTokens.FillElevated
@@ -475,10 +492,49 @@ fun FullPlayerContent(
             placeholderOnColor = placeholderOnColor,
             albumArtQuality = albumArtQuality,
             requestedScrollIndex = pendingCarouselIndex,
+            visualizerEnabled = appSettings.visualizerEnabled,
+            visualizerStyle = appSettings.visualizerStyle,
+            visualizerState = visualizerState,
+            visualizerPalette = visualizerPalette,
             onSongSelected = onAlbumSongSelected,
             onAlbumClick = { albumSong -> playerViewModel.openAlbumOf(albumSong) },
             modifier = modifier
         )
+    }
+
+    val onVisualizerStyleSelected: (String) -> Unit = remember(playerViewModel) {
+        { selectedStyle ->
+            playerViewModel.updateSettings { it.copy(visualizerStyle = selectedStyle) }
+        }
+    }
+
+    val visualizerSection: @Composable () -> Unit = {
+        val visualizerMotion = LocalGlassMotion.current
+        AnimatedVisibility(
+            visible = appSettings.visualizerEnabled,
+            enter = fadeIn(animationSpec = visualizerMotion.spec(GlassMotionSpecs.StandardFloat)) +
+                expandVertically(
+                    animationSpec = visualizerMotion.transitionTween(
+                        durationMillis = GlassMotionDurations.Standard,
+                        easing = GlassMotionEasing.Decelerate,
+                    )
+                ),
+            exit = fadeOut(animationSpec = visualizerMotion.spec(GlassMotionSpecs.FastExitFloat)) +
+                shrinkVertically(
+                    animationSpec = visualizerMotion.transitionTween(
+                        durationMillis = GlassMotionDurations.Fast,
+                        easing = GlassMotionEasing.Accelerate,
+                    )
+                ),
+        ) {
+            AudioVisualizerDeck(
+                state = visualizerState,
+                palette = visualizerPalette,
+                style = appSettings.visualizerStyle,
+                onStyleSelected = onVisualizerStyleSelected,
+                isLandscape = isLandscape,
+            )
+        }
     }
 
     val playerProgressSection: @Composable () -> Unit = {
@@ -772,6 +828,7 @@ fun FullPlayerContent(
                 FullPlayerLandscapeContent(
                     paddingValues = paddingValues,
                     albumCoverSection = albumCoverSection,
+                    visualizerSection = visualizerSection,
                     songMetadataSection = landscapeSongMetadataSection,
                     playerProgressSection = playerProgressSection,
                     controlsSection = controlsSection
@@ -780,6 +837,7 @@ fun FullPlayerContent(
                 FullPlayerPortraitContent(
                     paddingValues = paddingValues,
                     albumCoverSection = albumCoverSection,
+                    visualizerSection = visualizerSection,
                     songMetadataSection = portraitSongMetadataSection,
                     playerProgressSection = playerProgressSection,
                     controlsSection = controlsSection
@@ -877,6 +935,10 @@ private fun FullPlayerAlbumCoverSection(
     placeholderOnColor: Color,
     albumArtQuality: AlbumArtQuality,
     requestedScrollIndex: Int?,
+    visualizerEnabled: Boolean,
+    visualizerStyle: String,
+    visualizerState: VisualizerCanvasState,
+    visualizerPalette: VisualizerPalette,
     onSongSelected: (Song, Int) -> Unit,
     onAlbumClick: (Song) -> Unit,
     modifier: Modifier = Modifier
@@ -895,14 +957,30 @@ private fun FullPlayerAlbumCoverSection(
     BoxWithConstraints(
         modifier = modifier
             .fillMaxWidth()
-            .padding(vertical = 8.dp)
+            .padding(vertical = 8.dp),
+        contentAlignment = Alignment.Center,
     ) {
-        val carouselHeight = when (carouselStyle) {
+        val desiredHeight = when (carouselStyle) {
             CarouselStyle.NO_PEEK -> maxWidth
             CarouselStyle.ONE_PEEK -> maxWidth * 0.8f
             CarouselStyle.TWO_PEEK -> maxWidth * 0.6f
             else -> maxWidth * 0.8f
         }
+        val carouselHeight = if (maxHeight < Dp.Infinity) {
+            minOf(desiredHeight, (maxHeight - 16.dp).coerceAtLeast(120.dp))
+        } else {
+            desiredHeight
+        }
+
+        ArtworkVisualizerHalo(
+            state = visualizerState,
+            palette = visualizerPalette,
+            style = visualizerStyle,
+            visible = visualizerEnabled,
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(carouselHeight),
+        )
 
         DelayedContent(
             shouldDelay = shouldDelay,
@@ -1212,6 +1290,7 @@ private fun FullPlayerSongMetadataSection(
 private fun FullPlayerPortraitContent(
     paddingValues: PaddingValues,
     albumCoverSection: @Composable (Modifier) -> Unit,
+    visualizerSection: @Composable () -> Unit,
     songMetadataSection: @Composable () -> Unit,
     playerProgressSection: @Composable () -> Unit,
     controlsSection: @Composable () -> Unit
@@ -1227,15 +1306,16 @@ private fun FullPlayerPortraitContent(
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.SpaceAround
     ) {
-        albumCoverSection(Modifier)
+        albumCoverSection(Modifier.weight(1f, fill = false))
 
         Column(
             modifier = Modifier.fillMaxWidth(),
-            verticalArrangement = Arrangement.spacedBy(4.dp)
+            verticalArrangement = Arrangement.spacedBy(6.dp)
         ) {
             Box(Modifier.align(Alignment.Start)) {
                 songMetadataSection()
             }
+            visualizerSection()
             playerProgressSection()
         }
 
@@ -1247,6 +1327,7 @@ private fun FullPlayerPortraitContent(
 private fun FullPlayerLandscapeContent(
     paddingValues: PaddingValues,
     albumCoverSection: @Composable (Modifier) -> Unit,
+    visualizerSection: @Composable () -> Unit,
     songMetadataSection: @Composable () -> Unit,
     playerProgressSection: @Composable () -> Unit,
     controlsSection: @Composable () -> Unit
@@ -1261,11 +1342,20 @@ private fun FullPlayerLandscapeContent(
             ),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        albumCoverSection(
-            Modifier
+        Column(
+            modifier = Modifier
                 .fillMaxHeight()
-                .weight(1f)
-        )
+                .weight(1f),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterVertically),
+        ) {
+            albumCoverSection(
+                Modifier
+                    .fillMaxWidth()
+                    .weight(1f, fill = false)
+            )
+            visualizerSection()
+        }
         Spacer(Modifier.width(9.dp))
         Column(
             modifier = Modifier

@@ -1,0 +1,468 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>SRIFYY — Your Music. Your World.</title>
+  <meta name="description" content="SRIFYY is a premium, open-source music player for Android. Spotify, YouTube Music and local files in one beautifully crafted library.">
+  <meta name="theme-color" content="#08080d">
+  <meta name="color-scheme" content="dark">
+  <link rel="canonical" href="https://reptoscompany.github.io/Srifyy/">
+  <link rel="icon" type="image/png" sizes="48x48" href="assets/images/favicon-48.png">
+  <link rel="apple-touch-icon" href="assets/images/apple-touch-icon.png">
+
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="SRIFYY">
+  <meta property="og:title" content="SRIFYY — Your Music. Your World.">
+  <meta property="og:description" content="A premium, open-source music player for Android. Spotify, YouTube Music and local files in one beautifully crafted library.">
+  <meta property="og:url" content="https://reptoscompany.github.io/Srifyy/">
+  <meta property="og:image" content="https://reptoscompany.github.io/Srifyy/assets/images/og-image.png">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="SRIFYY — Your Music. Your World.">
+  <meta name="twitter:description" content="A premium, open-source music player for Android. Spotify, YouTube Music and local files in one beautifully crafted library.">
+  <meta name="twitter:image" content="https://reptoscompany.github.io/Srifyy/assets/images/og-image.png">
+
+  <script>document.documentElement.classList.add('js');</script>
+  <link rel="stylesheet" href="assets/css/style.css">
+</head>
+<body>
+  <a class="skip-link" href="#main">Skip to content</a>
+  <div class="ambient" aria-hidden="true"></div>
+
+  <header class="site-header" data-header>
+    <div class="shell header-inner">
+      <a class="brand" href="./" aria-label="SRIFYY home">
+        <img src="assets/images/logo-mark-128.png" width="34" height="34" alt="">
+        <span class="brand__word">SRIF<span>YY</span></span>
+      </a>
+
+      <nav class="site-nav" aria-label="Primary">
+        <a href="features/">Features</a>
+        <a href="download/">Download</a>
+        <a href="support/">Support</a>
+        <a href="privacy/">Privacy</a>
+        <a href="terms/">Terms</a>
+      </nav>
+
+      <div class="header-actions">
+        <a class="icon-btn icon-btn--github" href="https://github.com/reptoscompany/Srifyy" target="_blank" rel="noopener noreferrer" aria-label="SRIFYY on GitHub">
+          <svg class="icon" aria-hidden="true"><use href="assets/images/icons.svg#i-github"></use></svg>
+        </a>
+        <a class="btn btn--primary btn--small" href="download/">Download</a>
+        <button class="icon-btn nav-toggle" type="button" data-nav-toggle aria-expanded="false" aria-controls="mobile-nav" aria-label="Open menu">
+          <svg class="icon" aria-hidden="true"><use href="assets/images/icons.svg#i-menu"></use></svg>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <div class="mobile-nav" id="mobile-nav" data-mobile-nav>
+    <a href="features/">Features <svg class="icon" aria-hidden="true"><use href="assets/images/icons.svg#i-arrow-right"></use></svg></a>
+    <a href="download/">Download <svg class="icon" aria-hidden="true"><use href="assets/images/icons.svg#i-arrow-right"></use></svg></a>
+    <a href="support/">Support <svg class="icon" aria-hidden="true"><use href="assets/images/icons.svg#i-arrow-right"></use></svg></a>
+    <a href="privacy/">Privacy <svg class="icon" aria-hidden="true"><use href="assets/images/icons.svg#i-arrow-right"></use></svg></a>
+    <a href="terms/">Terms <svg class="icon" aria-hidden="true"><use href="assets/images/icons.svg#i-arrow-right"></use></svg></a>
+    <a class="btn btn--primary btn--block" href="download/">Download for Android</a>
+    <p class="mobile-nav__meta">SRIFYY is free and open source under the GNU GPL-3.0.</p>
+  </div>
+
+  <main id="main">
+    <!-- Hero -->
+    <section class="hero">
+      <div class="shell hero__grid">
+        <div class="hero__copy">
+          <p class="eyebrow hero__eyebrow" data-reveal>Midnight Glass · Android</p>
+          <h1 class="hero__title" data-reveal style="--delay: 60ms">
+            <span>Your Music.</span>
+            <span class="gradient-text">Your World.</span>
+          </h1>
+          <p class="hero__lede" data-reveal style="--delay: 120ms">
+            A premium music player that brings Spotify, YouTube Music and the files
+            already on your phone into one quiet, beautiful place. Built for people
+            who actually listen.
+          </p>
+          <div class="hero__actions" data-reveal style="--delay: 180ms">
+            <a class="btn btn--primary btn--large" href="download/">
+              <svg class="icon icon--stroke" aria-hidden="true"><use href="assets/images/icons.svg#i-download"></use></svg>
+              Download for Android
+            </a>
+            <a class="btn btn--ghost btn--large" href="features/">
+              Explore features
+              <svg class="icon icon--stroke" aria-hidden="true"><use href="assets/images/icons.svg#i-arrow-right"></use></svg>
+            </a>
+          </div>
+          <div class="hero__meta" data-reveal style="--delay: 240ms">
+            <span><svg class="icon icon--stroke" aria-hidden="true"><use href="assets/images/icons.svg#i-smartphone"></use></svg> Android 8.0+ · arm64</span>
+            <span><svg class="icon icon--stroke" aria-hidden="true"><use href="assets/images/icons.svg#i-shield"></use></svg> No ads · No tracking</span>
+            <span><svg class="icon icon--stroke" aria-hidden="true"><use href="assets/images/icons.svg#i-code"></use></svg> GPL-3.0</span>
+          </div>
+          <span class="hero__scroll" aria-hidden="true">Scroll to listen</span>
+        </div>
+
+        <div class="player-stage" data-reveal style="--delay: 160ms">
+          <div class="float-chip float-chip--queue">
+            <svg class="icon icon--stroke" aria-hidden="true"><use href="assets/images/icons.svg#i-queue"></use></svg>
+            Queue, reordered
+          </div>
+          <div class="float-chip float-chip--lyrics">
+            <svg class="icon icon--stroke" aria-hidden="true"><use href="assets/images/icons.svg#i-lyrics"></use></svg>
+            Synced lyrics
+          </div>
+          <div class="float-chip float-chip--privacy">
+            <svg class="icon icon--stroke" aria-hidden="true"><use href="assets/images/icons.svg#i-lock"></use></svg>
+            Encrypted on device
+          </div>
+
+          <div class="player-card" role="img" aria-label="Illustration of the SRIFYY player interface showing an abstract album cover, playback controls and a subtle audio visualizer.">
+            <div class="player-card__top">
+              <span class="player-card__label">
+                <svg class="icon icon--stroke" aria-hidden="true"><use href="assets/images/icons.svg#i-waveform"></use></svg>
+                Now playing
+              </span>
+              <span class="player-card__more" aria-hidden="true"><i></i><i></i><i></i></span>
+            </div>
+
+            <div class="album-art" aria-hidden="true">
+              <span class="album-art__glow"></span>
+              <span class="album-art__badge">Midnight Glass</span>
+            </div>
+
+            <div class="track-info">
+              <div>
+                <p class="track-info__title">Midnight Glass</p>
+                <p>SRIFYY Sessions</p>
+              </div>
+              <span class="track-info__like" aria-hidden="true">
+                <svg class="icon icon--stroke"><use href="assets/images/icons.svg#i-heart"></use></svg>
+              </span>
+            </div>
+
+            <div class="progress" aria-hidden="true">
+              <div class="progress__time"><span>1:42</span><span>4:28</span></div>
+              <div class="progress__track"><div class="progress__fill"></div></div>
+            </div>
+
+            <div class="player-controls" aria-hidden="true">
+              <span class="ctrl"><svg class="icon"><use href="assets/images/icons.svg#i-shuffle"></use></svg></span>
+              <span class="ctrl"><svg class="icon"><use href="assets/images/icons.svg#i-skip-back"></use></svg></span>
+              <span class="ctrl ctrl--play"><svg class="icon"><use href="assets/images/icons.svg#i-play"></use></svg></span>
+              <span class="ctrl"><svg class="icon"><use href="assets/images/icons.svg#i-skip-forward"></use></svg></span>
+              <span class="ctrl"><svg class="icon"><use href="assets/images/icons.svg#i-repeat"></use></svg></span>
+            </div>
+
+            <div class="visualizer" data-visualizer data-bars="34" aria-hidden="true"></div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Source strip -->
+    <div class="source-strip" aria-label="Supported sources and capabilities">
+      <div class="source-track">
+        <div class="source-set">
+          <span class="source-item"><svg class="icon icon--stroke" aria-hidden="true"><use href="assets/images/icons.svg#i-music"></use></svg> Spotify</span>
+          <span class="source-dot" aria-hidden="true"></span>
+          <span class="source-item"><svg class="icon icon--stroke" aria-hidden="true"><use href="assets/images/icons.svg#i-radio"></use></svg> YouTube Music</span>
+          <span class="source-dot" aria-hidden="true"></span>
+          <span class="source-item"><svg class="icon icon--stroke" aria-hidden="true"><use href="assets/images/icons.svg#i-folder"></use></svg> Local files</span>
+          <span class="source-dot" aria-hidden="true"></span>
+          <span class="source-item"><svg class="icon icon--stroke" aria-hidden="true"><use href="assets/images/icons.svg#i-lyrics"></use></svg> Synced lyrics</span>
+          <span class="source-dot" aria-hidden="true"></span>
+          <span class="source-item"><svg class="icon icon--stroke" aria-hidden="true"><use href="assets/images/icons.svg#i-equalizer"></use></svg> Equalizer</span>
+          <span class="source-dot" aria-hidden="true"></span>
+          <span class="source-item"><svg class="icon icon--stroke" aria-hidden="true"><use href="assets/images/icons.svg#i-hard-drive"></use></svg> Offline playback</span>
+          <span class="source-dot" aria-hidden="true"></span>
+        </div>
+        <div class="source-set" aria-hidden="true">
+          <span class="source-item"><svg class="icon icon--stroke"><use href="assets/images/icons.svg#i-music"></use></svg> Spotify</span>
+          <span class="source-dot"></span>
+          <span class="source-item"><svg class="icon icon--stroke"><use href="assets/images/icons.svg#i-radio"></use></svg> YouTube Music</span>
+          <span class="source-dot"></span>
+          <span class="source-item"><svg class="icon icon--stroke"><use href="assets/images/icons.svg#i-folder"></use></svg> Local files</span>
+          <span class="source-dot"></span>
+          <span class="source-item"><svg class="icon icon--stroke"><use href="assets/images/icons.svg#i-lyrics"></use></svg> Synced lyrics</span>
+          <span class="source-dot"></span>
+          <span class="source-item"><svg class="icon icon--stroke"><use href="assets/images/icons.svg#i-equalizer"></use></svg> Equalizer</span>
+          <span class="source-dot"></span>
+          <span class="source-item"><svg class="icon icon--stroke"><use href="assets/images/icons.svg#i-hard-drive"></use></svg> Offline playback</span>
+          <span class="source-dot"></span>
+        </div>
+      </div>
+    </div>
+
+    <!-- Statement -->
+    <section class="section statement">
+      <div class="shell statement__grid">
+        <p class="statement__index" data-reveal>01 / The idea</p>
+        <div>
+          <p class="statement__text" data-reveal style="--delay: 60ms">
+            Most music apps want your attention. <strong>SRIFYY wants your library to feel
+            like yours again.</strong> Three sources, one player, and an interface that
+            steps back when the music starts. <em>No feed to scroll. No ads to skip.
+            Nothing listening in the background.</em>
+          </p>
+          <div class="statement__foot" data-reveal style="--delay: 120ms">
+            <div class="stat">
+              <span class="stat__value">3</span>
+              <span class="stat__label">Music sources</span>
+            </div>
+            <div class="stat">
+              <span class="stat__value">1</span>
+              <span class="stat__label">Unified library</span>
+            </div>
+            <div class="stat">
+              <span class="stat__value">0</span>
+              <span class="stat__label">Trackers in the app</span>
+            </div>
+            <div class="stat">
+              <span class="stat__value">GPL-3.0</span>
+              <span class="stat__label">Open source</span>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Bento features -->
+    <section class="section section--line" id="features">
+      <div class="shell">
+        <div class="section-head">
+          <div data-reveal>
+            <p class="eyebrow">02 / What is inside</p>
+            <h2 class="section-title">Everything you need. Nothing you don’t.</h2>
+          </div>
+          <p class="section-head__aside" data-reveal style="--delay: 80ms">
+            A full player, a real library and the details that make long listening
+            sessions feel effortless.
+          </p>
+        </div>
+
+        <div class="feature-grid">
+          <article class="bento bento--wide" data-reveal>
+            <a class="bento__link" href="features/#player" aria-label="Learn about the player"></a>
+            <span class="bento__icon"><svg class="icon icon--stroke" aria-hidden="true"><use href="assets/images/icons.svg#i-play"></use></svg></span>
+            <h3 class="bento__title">A player that disappears into the music</h3>
+            <p class="bento__copy">Seek, shuffle, repeat, set a sleep timer or dive into the queue. The full-screen player keeps the artwork, lyrics and controls exactly where your thumb expects them.</p>
+            <div class="bento__visual" aria-hidden="true">
+              <div class="mini-player">
+                <div class="mini-row">
+                  <span class="mini-row__art"></span>
+                  <span class="mini-row__text"><b>Midnight Glass</b><span>SRIFYY Sessions</span></span>
+                  <span class="mini-row__bars"><i></i><i></i><i></i><i></i></span>
+                </div>
+                <div class="mini-row">
+                  <span class="mini-row__art mini-row__art--b"></span>
+                  <span class="mini-row__text"><b>Violet Hours</b><span>Afterglow</span></span>
+                </div>
+                <div class="mini-row">
+                  <span class="mini-row__art mini-row__art--c"></span>
+                  <span class="mini-row__text"><b>Low Orbit</b><span>Night Service</span></span>
+                </div>
+              </div>
+            </div>
+          </article>
+
+          <article class="bento bento--third" data-reveal style="--delay: 70ms">
+            <a class="bento__link" href="features/#library" aria-label="Learn about the library and playlists"></a>
+            <span class="bento__icon"><svg class="icon icon--stroke" aria-hidden="true"><use href="assets/images/icons.svg#i-layers"></use></svg></span>
+            <h3 class="bento__title">Playlists without borders</h3>
+            <p class="bento__copy">Mix Spotify, YouTube Music and local files in one playlist. Convert, import and export without leaving the app.</p>
+            <div class="bento__visual" aria-hidden="true">
+              <div class="mini-library">
+                <div class="mini-library__stack">
+                  <div class="mini-library__card"></div>
+                  <div class="mini-library__card"></div>
+                  <div class="mini-library__card">
+                    <span class="mini-library__icon"><svg class="icon icon--stroke"><use href="assets/images/icons.svg#i-folder"></use></svg></span>
+                    <span class="mini-library__lines"><i></i><i></i></span>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </article>
+
+          <article class="bento bento--third" data-reveal>
+            <a class="bento__link" href="features/#lyrics" aria-label="Learn about lyrics"></a>
+            <span class="bento__icon"><svg class="icon icon--stroke" aria-hidden="true"><use href="assets/images/icons.svg#i-lyrics"></use></svg></span>
+            <h3 class="bento__title">Lyrics in the moment</h3>
+            <p class="bento__copy">Synced lyrics from Spotify, with an immersive reading mode. If a track has none, SRIFYY can ask LRCLIB — or leave it alone.</p>
+            <div class="bento__visual" aria-hidden="true">
+              <div class="mini-lyrics">
+                <p class="is-past">City lights dissolve in violet</p>
+                <p class="is-active">We let the midnight hold the sound</p>
+                <p>Nothing here but you and I</p>
+              </div>
+            </div>
+          </article>
+
+          <article class="bento bento--wide" data-reveal style="--delay: 70ms">
+            <a class="bento__link" href="features/#equalizer" aria-label="Learn about the equalizer"></a>
+            <span class="bento__icon"><svg class="icon icon--stroke" aria-hidden="true"><use href="assets/images/icons.svg#i-equalizer"></use></svg></span>
+            <h3 class="bento__title">Tune it to your ears</h3>
+            <p class="bento__copy">Presets, custom curves, bass boost, virtualizer and loudness. Build the sound you want, then keep it across every source.</p>
+            <div class="bento__visual" aria-hidden="true">
+              <div class="mini-eq">
+                <span></span><span></span><span></span><span></span>
+                <span></span><span></span><span></span><span></span>
+              </div>
+            </div>
+          </article>
+
+          <article class="bento bento--four" data-reveal>
+            <a class="bento__link" href="features/#visualizer" aria-label="Learn about the visualizer"></a>
+            <span class="bento__icon"><svg class="icon icon--stroke" aria-hidden="true"><use href="assets/images/icons.svg#i-waveform"></use></svg></span>
+            <h3 class="bento__title">A little motion</h3>
+            <p class="bento__copy">A restrained visualizer reacts to the music without turning the player into a light show.</p>
+            <div class="bento__visual" aria-hidden="true">
+              <div class="mini-wave" data-visualizer data-wave data-bars="46"></div>
+            </div>
+          </article>
+
+          <article class="bento bento--four" data-reveal style="--delay: 60ms">
+            <a class="bento__link" href="features/#appearance" aria-label="Learn about appearance"></a>
+            <span class="bento__icon"><svg class="icon icon--stroke" aria-hidden="true"><use href="assets/images/icons.svg#i-palette"></use></svg></span>
+            <h3 class="bento__title">Midnight Glass</h3>
+            <p class="bento__copy">Obsidian, violet and light. Album-colour palettes, player styles and a theme that follows the room you’re in.</p>
+            <div class="bento__visual" aria-hidden="true">
+              <div class="mini-theme"><span></span><span></span><span></span></div>
+            </div>
+          </article>
+
+          <article class="bento bento--four" data-reveal style="--delay: 120ms">
+            <a class="bento__link" href="features/#offline" aria-label="Learn about offline playback"></a>
+            <span class="bento__icon"><svg class="icon icon--stroke" aria-hidden="true"><use href="assets/images/icons.svg#i-hard-drive"></use></svg></span>
+            <h3 class="bento__title">Take it off the grid</h3>
+            <p class="bento__copy">Download tracks, albums and playlists. A configurable cache keeps what comes next ready before you ask.</p>
+            <div class="bento__visual" aria-hidden="true">
+              <div class="mini-player">
+                <div class="mini-row">
+                  <span class="mini-row__art mini-row__art--b"></span>
+                  <span class="mini-row__text"><b>Offline album</b><span>12 tracks · 486 MB</span></span>
+                  <span class="pill pill--violet">Ready</span>
+                </div>
+              </div>
+            </div>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <!-- Privacy -->
+    <section class="section section--tight">
+      <div class="shell">
+        <div class="privacy-band" data-reveal>
+          <div class="privacy-band__item">
+            <svg class="icon icon--stroke" aria-hidden="true"><use href="assets/images/icons.svg#i-server-off"></use></svg>
+            <h3>No SRIFYY account</h3>
+            <p>There is no SRIFYY server, no sign-up and no profile to maintain. Your music account stays your music account.</p>
+          </div>
+          <div class="privacy-band__item">
+            <svg class="icon icon--stroke" aria-hidden="true"><use href="assets/images/icons.svg#i-eye-off"></use></svg>
+            <h3>No analytics or ad SDKs</h3>
+            <p>No trackers, crash reporters or advertising libraries are built into the app. Diagnostics stay on your device until you choose to share them.</p>
+          </div>
+          <div class="privacy-band__item">
+            <svg class="icon icon--stroke" aria-hidden="true"><use href="assets/images/icons.svg#i-lock"></use></svg>
+            <h3>Credentials encrypted on device</h3>
+            <p>Session credentials and YouTube Music cookies are encrypted with Android Keystore. Your password is never stored.</p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- CTA -->
+    <section class="section">
+      <div class="shell">
+        <div class="cta-panel" data-reveal>
+          <p class="eyebrow eyebrow--plain"><span class="pill pill--violet"><span class="pill__dot"></span> Latest release</span></p>
+          <h2>Your next listening session starts here.</h2>
+          <p>Free, open source and built for Android. Grab the latest signed APK from GitHub Releases and verify its SHA-256 before you install.</p>
+          <div class="hero__actions">
+            <a class="btn btn--primary btn--large" href="download/">
+              <svg class="icon icon--stroke" aria-hidden="true"><use href="assets/images/icons.svg#i-download"></use></svg>
+              Get SRIFYY <span data-latest-version>latest release</span>
+            </a>
+            <a class="btn btn--ghost btn--large" href="https://github.com/reptoscompany/Srifyy/releases" target="_blank" rel="noopener noreferrer">
+              <svg class="icon" aria-hidden="true"><use href="assets/images/icons.svg#i-github"></use></svg>
+              View releases
+            </a>
+          </div>
+          <div class="cta-panel__meta">
+            <span><svg class="icon icon--stroke" aria-hidden="true"><use href="assets/images/icons.svg#i-calendar"></use></svg> <span data-latest-date>Published on GitHub</span></span>
+            <span><svg class="icon icon--stroke" aria-hidden="true"><use href="assets/images/icons.svg#i-package"></use></svg> Signed APK</span>
+            <span><svg class="icon icon--stroke" aria-hidden="true"><use href="assets/images/icons.svg#i-code"></use></svg> Source available</span>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="shell">
+      <div class="footer-top">
+        <div class="footer-brand">
+          <a class="brand" href="./" aria-label="SRIFYY home">
+            <img src="assets/images/logo-mark-128.png" width="34" height="34" alt="">
+            <span class="brand__word">SRIF<span>YY</span></span>
+          </a>
+          <p>Your music, your world. A premium open-source player for Spotify, YouTube Music and local files.</p>
+          <div class="footer-social">
+            <a class="icon-btn" href="https://github.com/reptoscompany/Srifyy" target="_blank" rel="noopener noreferrer" aria-label="SRIFYY on GitHub">
+              <svg class="icon" aria-hidden="true"><use href="assets/images/icons.svg#i-github"></use></svg>
+            </a>
+            <a class="icon-btn" href="https://github.com/reptoscompany/Srifyy/issues" target="_blank" rel="noopener noreferrer" aria-label="SRIFYY issue tracker">
+              <svg class="icon icon--stroke" aria-hidden="true"><use href="assets/images/icons.svg#i-info"></use></svg>
+            </a>
+          </div>
+        </div>
+
+        <div class="footer-col">
+          <h2>Product</h2>
+          <ul>
+            <li><a href="features/">Features</a></li>
+            <li><a href="download/">Download</a></li>
+            <li><a href="features/#appearance">Midnight Glass</a></li>
+            <li><a href="support/#faq">FAQ</a></li>
+          </ul>
+        </div>
+
+        <div class="footer-col">
+          <h2>Project</h2>
+          <ul>
+            <li><a href="https://github.com/reptoscompany/Srifyy" target="_blank" rel="noopener noreferrer">GitHub</a></li>
+            <li><a href="https://github.com/reptoscompany/Srifyy/releases" target="_blank" rel="noopener noreferrer">Releases</a></li>
+            <li><a href="https://github.com/reptoscompany/Srifyy/issues" target="_blank" rel="noopener noreferrer">Issues</a></li>
+            <li><a href="https://github.com/reptoscompany/Srifyy/blob/main/LICENSE" target="_blank" rel="noopener noreferrer">License</a></li>
+          </ul>
+        </div>
+
+        <div class="footer-col">
+          <h2>Legal</h2>
+          <ul>
+            <li><a href="privacy/">Privacy policy</a></li>
+            <li><a href="terms/">Terms of use</a></li>
+            <li><a href="support/">Support</a></li>
+            <li><a href="https://github.com/reptoscompany/Srifyy/security" target="_blank" rel="noopener noreferrer">Security</a></li>
+          </ul>
+        </div>
+      </div>
+
+      <div class="footer-bottom">
+        <p>© <span data-year>2026</span> SRIFYY contributors. Free software under the GNU GPL-3.0.</p>
+        <div class="footer-bottom__links">
+          <a href="privacy/">Privacy</a>
+          <a href="terms/">Terms</a>
+          <a href="support/">Support</a>
+          <a href="https://github.com/reptoscompany/Srifyy" target="_blank" rel="noopener noreferrer">Source</a>
+        </div>
+      </div>
+      <p class="footer-note">SRIFYY is an independent project. It is not affiliated with, endorsed by or sponsored by Spotify AB, Google LLC or YouTube. Spotify, YouTube Music and Android are trademarks of their respective owners.</p>
+      <div class="footer-wordmark" aria-hidden="true">SRIFYY</div>
+    </div>
+  </footer>
+
+  <script src="assets/js/app.js" defer></script>
+</body>
+</html>

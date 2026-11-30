@@ -249,7 +249,7 @@ fun WavySliderExpressive(
                 stopSize = 3.dp,
                 amplitude = { progress -> if (progress > 0f) animatedAmplitude else 0f },
                 wavelength = wavelength,
-                waveSpeed = waveSpeed
+                waveSpeed = if (enabled && isPlaying && !isInteracting && !motion.reducedMotion) waveSpeed else 0.dp
             )
         } else {
             Spacer(modifier = Modifier.fillMaxWidth().height(containerHeight))

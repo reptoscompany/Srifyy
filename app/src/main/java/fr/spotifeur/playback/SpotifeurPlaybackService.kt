@@ -36,6 +36,8 @@ class SpotifeurPlaybackService : MediaSessionService() {
     private var preloader: QueuePreloader? = null
     private var recovery: PlaybackRecovery? = null
     private var normalizingSink: NormalizingAudioSink? = null
+    private val visualizerRuntime = VisualizerRuntime.shared
+    private val visualizerProcessor = VisualizerAudioProcessor(visualizerRuntime)
     private val effectsScope = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.Main.immediate + kotlinx.coroutines.SupervisorJob())
     override fun onCreate() {
         super.onCreate()
@@ -73,7 +75,7 @@ class SpotifeurPlaybackService : MediaSessionService() {
                             "audio",
                             "sustained decoded silence ${silentMs}ms native=${BuildConfig.NATIVE_RUNTIME}"
                         )
-                    })).build())
+                    }, visualizerProcessor)).build())
                     .also { normalizingSink = it }
         }
         // Playlists have no length and stay out of both caches: the data source keeps those itself.
@@ -102,14 +104,26 @@ class SpotifeurPlaybackService : MediaSessionService() {
         behavior = PlaybackBehavior(this, player).also { it.start() }
         EqualizerRuntime.start(this, effectsScope)
         EqualizerRuntime.setAudioSessionId(player.audioSessionId)
+        val initialSettings = SettingsStore.get(this).settings.value
+        visualizerRuntime.setEnabled(initialSettings.visualizerEnabled)
+        visualizerRuntime.setPaused(!player.isPlaying)
         player.addListener(object : androidx.media3.common.Player.Listener {
             override fun onAudioSessionIdChanged(audioSessionId: Int) = EqualizerRuntime.setAudioSessionId(audioSessionId)
             // The first track's loudness is only known once its manifest is read, hence READY too.
             override fun onMediaItemTransition(mediaItem: androidx.media3.common.MediaItem?, reason: Int) {
+                visualizerRuntime.onTrackChanged()
                 updateNormalization(player)
                 if (shouldSyncServiceState(player)) syncServiceState(player, flush = false)
             }
-            override fun onPlaybackStateChanged(playbackState: Int) = updateNormalization(player)
+            override fun onIsPlayingChanged(isPlaying: Boolean) {
+                visualizerRuntime.setPaused(!isPlaying)
+            }
+            override fun onPlaybackStateChanged(playbackState: Int) {
+                updateNormalization(player)
+                if (playbackState == androidx.media3.common.Player.STATE_IDLE || playbackState == androidx.media3.common.Player.STATE_ENDED) {
+                    visualizerRuntime.setPaused(true)
+                }
+            }
             override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) {
                 if (player.mediaItemCount > 0 && (player.playbackState != androidx.media3.common.Player.STATE_IDLE || playWhenReady)) {
                     syncServiceState(player, flush = false)
@@ -120,6 +134,11 @@ class SpotifeurPlaybackService : MediaSessionService() {
                 newPosition: androidx.media3.common.Player.PositionInfo,
                 reason: Int,
             ) {
+                if (reason == androidx.media3.common.Player.DISCONTINUITY_REASON_SEEK ||
+                    reason == androidx.media3.common.Player.DISCONTINUITY_REASON_SEEK_ADJUSTMENT
+                ) {
+                    visualizerRuntime.onTrackChanged()
+                }
                 if (shouldSyncServiceState(player)) syncServiceState(player, flush = false)
             }
             override fun onRepeatModeChanged(repeatMode: Int) {
@@ -137,6 +156,10 @@ class SpotifeurPlaybackService : MediaSessionService() {
         effectsScope.launch {
             SettingsStore.get(this@SpotifeurPlaybackService).settings.map { it.audioNormalization }.distinctUntilChanged()
                 .collect { updateNormalization(player) }
+        }
+        effectsScope.launch {
+            SettingsStore.get(this@SpotifeurPlaybackService).settings.map { it.visualizerEnabled }.distinctUntilChanged()
+                .collect { visualizerRuntime.setEnabled(it) }
         }
         val intent = PendingIntent.getActivity(this, 0, Intent(this, MainActivity::class.java),
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
@@ -193,6 +216,8 @@ class SpotifeurPlaybackService : MediaSessionService() {
         recovery?.close(); recovery = null
         effectsScope.cancel()
         EqualizerRuntime.setAudioSessionId(0)
+        visualizerRuntime.setPaused(true)
+        visualizerRuntime.onReset()
         nativeAudio?.cancelPending()
         mediaSession?.run { player.release(); release() }; mediaSession = null
         nativeAudio?.close(); nativeAudio = null

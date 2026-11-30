@@ -1,0 +1,418 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Privacy Policy — SRIFYY</title>
+  <meta name="description" content="How SRIFYY handles your data: no SRIFYY servers, no analytics, no ads. What stays on your device, which services the app contacts, and how to delete local data.">
+  <meta name="theme-color" content="#08080d">
+  <meta name="color-scheme" content="dark">
+  <link rel="canonical" href="https://reptoscompany.github.io/Srifyy/privacy/">
+  <link rel="icon" type="image/png" sizes="48x48" href="../assets/images/favicon-48.png">
+  <link rel="apple-touch-icon" href="../assets/images/apple-touch-icon.png">
+
+  <meta property="og:type" content="article">
+  <meta property="og:site_name" content="SRIFYY">
+  <meta property="og:title" content="Privacy Policy — SRIFYY">
+  <meta property="og:description" content="No SRIFYY servers, no analytics, no ads. Read exactly what the app stores on your device and which services it contacts.">
+  <meta property="og:url" content="https://reptoscompany.github.io/Srifyy/privacy/">
+  <meta property="og:image" content="https://reptoscompany.github.io/Srifyy/assets/images/og-image.png">
+  <meta name="twitter:card" content="summary_large_image">
+
+  <script>document.documentElement.classList.add('js');</script>
+  <link rel="stylesheet" href="../assets/css/style.css">
+</head>
+<body>
+  <a class="skip-link" href="#main">Skip to content</a>
+  <div class="ambient" aria-hidden="true"></div>
+
+  <header class="site-header" data-header>
+    <div class="shell header-inner">
+      <a class="brand" href="../" aria-label="SRIFYY home">
+        <img src="../assets/images/logo-mark-128.png" width="34" height="34" alt="">
+        <span class="brand__word">SRIF<span>YY</span></span>
+      </a>
+      <nav class="site-nav" aria-label="Primary">
+        <a href="../features/">Features</a>
+        <a href="../download/">Download</a>
+        <a href="../support/">Support</a>
+        <a href="./" aria-current="page">Privacy</a>
+        <a href="../terms/">Terms</a>
+      </nav>
+      <div class="header-actions">
+        <a class="icon-btn icon-btn--github" href="https://github.com/reptoscompany/Srifyy" target="_blank" rel="noopener noreferrer" aria-label="SRIFYY on GitHub">
+          <svg class="icon" aria-hidden="true"><use href="../assets/images/icons.svg#i-github"></use></svg>
+        </a>
+        <a class="btn btn--primary btn--small" href="../download/">Download</a>
+        <button class="icon-btn nav-toggle" type="button" data-nav-toggle aria-expanded="false" aria-controls="mobile-nav" aria-label="Open menu">
+          <svg class="icon" aria-hidden="true"><use href="../assets/images/icons.svg#i-menu"></use></svg>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <div class="mobile-nav" id="mobile-nav" data-mobile-nav>
+    <a href="../features/">Features <svg class="icon" aria-hidden="true"><use href="../assets/images/icons.svg#i-arrow-right"></use></svg></a>
+    <a href="../download/">Download <svg class="icon" aria-hidden="true"><use href="../assets/images/icons.svg#i-arrow-right"></use></svg></a>
+    <a href="../support/">Support <svg class="icon" aria-hidden="true"><use href="../assets/images/icons.svg#i-arrow-right"></use></svg></a>
+    <a href="./">Privacy <svg class="icon" aria-hidden="true"><use href="../assets/images/icons.svg#i-arrow-right"></use></svg></a>
+    <a href="../terms/">Terms <svg class="icon" aria-hidden="true"><use href="../assets/images/icons.svg#i-arrow-right"></use></svg></a>
+    <a class="btn btn--primary btn--block" href="../download/">Download for Android</a>
+    <p class="mobile-nav__meta">SRIFYY is free and open source under the GNU GPL-3.0.</p>
+  </div>
+
+  <main id="main">
+    <section class="page-hero">
+      <div class="shell">
+        <p class="eyebrow" data-reveal>Privacy</p>
+        <h1 class="page-hero__title" data-reveal style="--delay: 50ms">Your library is yours.</h1>
+        <p class="page-hero__lede" data-reveal style="--delay: 100ms">
+          SRIFYY has no account system, no analytics and no advertising SDKs. This
+          page explains exactly what the Android app stores on your device, what it
+          sends to the music services you choose, and how to remove it.
+        </p>
+        <div class="legal-meta" data-reveal style="--delay: 150ms">
+          <span><svg class="icon icon--stroke" aria-hidden="true"><use href="../assets/images/icons.svg#i-calendar"></use></svg> Last updated: 30 November 2026</span>
+          <span><svg class="icon icon--stroke" aria-hidden="true"><use href="../assets/images/icons.svg#i-file"></use></svg> Applies to the SRIFYY Android app</span>
+        </div>
+      </div>
+    </section>
+
+    <div class="shell legal-layout">
+      <nav class="legal-toc" data-legal-toc aria-label="On this page">
+        <h2>On this page</h2>
+        <ol>
+          <li><a href="#overview">Overview</a></li>
+          <li><a href="#who-we-are">Who we are</a></li>
+          <li><a href="#on-device">Data on your device</a></li>
+          <li><a href="#connections">Network connections</a></li>
+          <li><a href="#permissions">App permissions</a></li>
+          <li><a href="#diagnostics">Diagnostics</a></li>
+          <li><a href="#not-collected">What we don’t do</a></li>
+          <li><a href="#retention">Storage and deletion</a></li>
+          <li><a href="#security">Security</a></li>
+          <li><a href="#children">Children</a></li>
+          <li><a href="#changes">Changes</a></li>
+          <li><a href="#contact">Contact</a></li>
+        </ol>
+      </nav>
+
+      <article class="legal-body" data-legal-body>
+        <p class="legal-lede">
+          Short version: SRIFYY runs on your phone. There is no SRIFYY server that
+          receives your library, listening history or account credentials. The app
+          talks directly to Spotify, Google and YouTube Music, LRCLIB and GitHub when
+          you use the features that need them.
+        </p>
+
+        <div class="callout">
+          <p><strong>Important:</strong> SRIFYY is not affiliated with Spotify, Google or YouTube. When you use those services through the app, their own privacy policies apply to the data they receive.</p>
+        </div>
+
+        <h2 id="overview">1. Overview</h2>
+        <p>
+          SRIFYY is an open-source music player for Android. It can play music from
+          Spotify (with or without a Spotify account), from YouTube Music (with or
+          without a Google account), and from audio files stored on your phone.
+        </p>
+        <p>
+          The app is designed to avoid a central service. There is no SRIFYY user
+          account, no SRIFYY cloud library, no analytics endpoint and no advertising
+          network. Data needed for playback and library features is stored locally and
+          exchanged directly with the service that provides it.
+        </p>
+
+        <h2 id="who-we-are">2. Who we are</h2>
+        <p>
+          SRIFYY is an independent, open-source project maintained by its
+          contributors. It is not a company, and it does not operate a hosted service
+          for the app. The source code, releases and issue tracker are hosted on
+          GitHub at
+          <a href="https://github.com/reptoscompany/Srifyy" target="_blank" rel="noopener noreferrer">github.com/reptoscompany/Srifyy</a>.
+        </p>
+        <p>
+          In this policy, “SRIFYY”, “we” and “us” refer to the project and its
+          contributors. “You” means the person using the app.
+        </p>
+
+        <h2 id="on-device">3. Data stored on your device</h2>
+        <p>
+          SRIFYY stores the information it needs to work on your device. Depending on
+          which features you use, this can include:
+        </p>
+        <ul>
+          <li><strong>Settings and preferences</strong> — theme, player style, home shelves, gestures, audio quality, equalizer, cache limits and language.</li>
+          <li><strong>Library state</strong> — pinned items, multi-service playlists, recent searches, listening history and playback state.</li>
+          <li><strong>Local media and caches</strong> — artwork, lyrics, downloaded tracks and audio cache files. Spotify downloads remain encrypted and are processed by Spotify’s engine at playback time.</li>
+          <li><strong>Spotify session credential</strong> — an access credential used to talk to Spotify, encrypted with a key held by Android Keystore. SRIFYY never stores your Spotify password.</li>
+          <li><strong>Google account session</strong> — if you connect a Google account, the session is encrypted with Android Keystore. For YouTube Music, the cookies left by Google’s sign-in page are encrypted and only sent to <code>music.youtube.com</code>.</li>
+          <li><strong>Diagnostics</strong> — a short local log of recent failures and account decisions. See <a href="#diagnostics">Diagnostics</a>.</li>
+        </ul>
+        <p>
+          Backups created from the app can include settings, pins, multi-service
+          playlists, history and equalizer profiles. They do not include your Spotify
+          session or your downloaded audio. You choose where to save a backup file.
+        </p>
+
+        <h2 id="connections">4. Network connections</h2>
+        <p>
+          SRIFYY connects directly to the services needed for the features you use.
+          It does not route those connections through a SRIFYY server. Each service
+          receives the request data described below and handles it under its own
+          privacy policy.
+        </p>
+
+        <h3>Spotify</h3>
+        <p>
+          If you sign in to Spotify, SRIFYY uses Spotify’s Android protocols to
+          authenticate, load your library and play audio. This includes Login5,
+          ClientToken, the Spotify catalog and playlist services, image upload for
+          custom playlist covers, and Spotify’s audio delivery and native playback
+          engine. Spotify receives your account credential and the requests needed to
+          serve your library and playback. Spotify’s privacy policy applies.
+        </p>
+        <p>
+          Email-code sign-in does not use a password. If you choose “Sign in with
+          Google” for Spotify, the Google sign-in page opens in a WebView provided by
+          Spotify’s Google client. SRIFYY passes the resulting credential to Spotify’s
+          Login5 flow and clears the WebView cookies after sign-in. It does not store
+          your Google password.
+        </p>
+
+        <h3>Google and YouTube Music</h3>
+        <p>
+          YouTube Music playback uses anonymous InnerTube requests to
+          <code>music.youtube.com</code>, <code>www.youtube.com</code> and Google’s
+          media hosts such as <code>*.googlevideo.com</code>. Search, catalog and audio
+          stream requests therefore reach Google.
+        </p>
+        <p>
+          A Google account is optional. If you connect one, SRIFYY uses Google’s
+          sign-in page in a WebView and keeps the resulting cookies, encrypted with
+          Android Keystore, so it can load your YouTube Music playlists and make
+          changes you request. Those cookies are only sent to
+          <code>music.youtube.com</code>. Audio requests remain anonymous. The WebView
+          cookie copy is removed after the connection is saved. When the native Google
+          sign-in flow is used, SRIFYY validates the Google ID token against Google’s
+          published certificates and stores the session encrypted on the device.
+        </p>
+
+        <h3>LRCLIB</h3>
+        <p>
+          When Spotify has no lyrics for a track, SRIFYY can request lyrics from
+          <a href="https://lrclib.net" target="_blank" rel="noopener noreferrer">LRCLIB</a>.
+          The request contains the track title, artist, album and duration. It does
+          not contain your account credential or a user identifier. You can disable
+          this fallback in Settings.
+        </p>
+
+        <h3>GitHub</h3>
+        <p>
+          SRIFYY checks the public GitHub Releases API for updates, downloads the APK
+          when you ask it to, and verifies the checksum. GitHub receives the network
+          request, including your IP address and user agent, under
+          <a href="https://docs.github.com/en/site-policy/privacy-policies/github-general-privacy-statement" target="_blank" rel="noopener noreferrer">GitHub’s privacy statement</a>.
+          No GitHub account is required.
+        </p>
+
+        <h3>Google Cast</h3>
+        <p>
+          Cast support is limited to local audio files. When you use Cast, SRIFYY
+          discovers Cast devices on your local network and sends the selected local
+          audio to the device you choose. Spotify and YouTube Music tracks are not
+          sent to Cast devices.
+        </p>
+
+        <div class="legal-table-wrap">
+          <table class="legal-table">
+            <thead>
+              <tr><th>Service</th><th>When it is contacted</th><th>Data involved</th></tr>
+            </thead>
+            <tbody>
+              <tr><td>Spotify</td><td>Spotify sign-in, library sync, playback, downloads, custom covers</td><td>Account credential, library requests, playback and download requests, uploaded cover images</td></tr>
+              <tr><td>Google / YouTube Music</td><td>YouTube Music search, playback, optional account connection</td><td>Search and playback requests; encrypted YouTube Music cookies if connected</td></tr>
+              <tr><td>LRCLIB</td><td>Spotify has no lyrics and the fallback is enabled</td><td>Title, artist, album and duration</td></tr>
+              <tr><td>GitHub</td><td>Update checks, APK downloads, checksum verification</td><td>Network request metadata; no account required</td></tr>
+              <tr><td>Google Cast</td><td>You cast a local file</td><td>Local network discovery and the selected local audio</td></tr>
+            </tbody>
+          </table>
+        </div>
+
+        <h2 id="permissions">5. Android permissions</h2>
+        <p>
+          SRIFYY requests permissions only for features that need them. You can deny
+          optional permissions and still use the rest of the app.
+        </p>
+        <div class="legal-table-wrap">
+          <table class="legal-table">
+            <thead>
+              <tr><th>Permission</th><th>Why the app asks</th></tr>
+            </thead>
+            <tbody>
+              <tr><td>Internet, network state</td><td>Streaming, library sync, lyrics lookup, update checks and downloads.</td></tr>
+              <tr><td>Foreground media playback and data sync</td><td>Keep playback and downloads running with a visible notification.</td></tr>
+              <tr><td>Wake lock</td><td>Continue playback and downloads while the device is idle.</td></tr>
+              <tr><td>Notifications</td><td>Show the media notification and download progress on Android 13 and later.</td></tr>
+              <tr><td>Read media audio</td><td>Find audio files on your phone when you choose local playback.</td></tr>
+              <tr><td>Read external storage</td><td>Only on Android 12L and earlier, for the same local-file access.</td></tr>
+              <tr><td>Install packages</td><td>Open Android’s confirmation screen when you install an SRIFYY update.</td></tr>
+              <tr><td>Bluetooth, Bluetooth connect and scan</td><td>Media controls and device discovery for playback and Cast. The scan permission is marked as not used for location.</td></tr>
+              <tr><td>Nearby Wi-Fi devices</td><td>Discover Cast devices on newer Android versions. Marked as not used for location.</td></tr>
+              <tr><td>Wi-Fi state and multicast</td><td>Cast discovery on the local network.</td></tr>
+              <tr><td>Fine and coarse location</td><td>Only on Android 12L (API 32) and earlier, where Android requires location permission for Wi-Fi/Cast discovery. SRIFYY does not use location for advertising or profiling.</td></tr>
+            </tbody>
+          </table>
+        </div>
+
+        <h2 id="diagnostics">6. Diagnostics</h2>
+        <p>
+          SRIFYY keeps a short diagnostic log on the device: recent operation names,
+          HTTP statuses, account attribute values and audio bitrates. The log is
+          designed not to contain tokens, usernames, URLs, track identifiers or
+          playlist identifiers.
+        </p>
+        <p>
+          A diagnostic report can also include the app version, device and Android
+          version, your Spotify plan entitlements and library sizes. It is only shared
+          if you copy it and paste it into a bug report or send it to someone
+          yourself. It is not uploaded automatically.
+        </p>
+
+        <h2 id="not-collected">7. What SRIFYY does not do</h2>
+        <ul>
+          <li>It does not create a SRIFYY account or upload your library to a SRIFYY server.</li>
+          <li>It does not include analytics, advertising, crash-reporting or attribution SDKs.</li>
+          <li>It does not use Sentry, Firebase, Crashlytics or similar services.</li>
+          <li>It does not sell, rent or trade personal information.</li>
+          <li>It does not track you across apps or websites.</li>
+          <li>It does not collect your Spotify password. Password-based sign-in sends the password to Spotify for authentication; it is not stored by SRIFYY.</li>
+          <li>It does not send your YouTube Music cookies to any host other than <code>music.youtube.com</code>.</li>
+        </ul>
+
+        <h2 id="retention">8. Storage, retention and deletion</h2>
+        <p>
+          Local data remains on your device until you remove it. You can:
+        </p>
+        <ul>
+          <li>Sign out of Spotify or Google in Settings to erase the stored session credential or cookies.</li>
+          <li>Delete downloads, artwork, lyrics and audio cache from Settings, or clear the app’s storage in Android settings.</li>
+          <li>Uninstall SRIFYY to remove its local data, subject to Android’s backup behaviour.</li>
+          <li>Delete any backup file you exported, wherever you saved it.</li>
+          <li>Remove pins, playlists, history entries or multi-service playlists inside the app.</li>
+        </ul>
+        <p>
+          Data held by Spotify, Google, YouTube Music or GitHub is controlled by those
+          services. Use their account and privacy tools to access, export or delete it.
+        </p>
+
+        <h2 id="security">9. Security</h2>
+        <p>
+          SRIFYY uses HTTPS for its network connections. Spotify session credentials
+          and Google account sessions are encrypted with Android Keystore. Spotify
+          downloads remain encrypted and are processed by Spotify’s playback engine.
+          The app does not claim that any system is perfectly secure; you should keep
+          your device and accounts protected and install updates promptly.
+        </p>
+        <p>
+          To report a security issue, use the project’s
+          <a href="https://github.com/reptoscompany/Srifyy/security" target="_blank" rel="noopener noreferrer">security policy</a>
+          rather than a public issue. Do not include tokens, passwords or personal data in a public report.
+        </p>
+
+        <h2 id="children">10. Children</h2>
+        <p>
+          SRIFYY does not operate an account system or a server that collects personal
+          information, so it does not knowingly collect personal information from
+          children. The music services you connect through the app may have their own
+          age requirements and parental controls.
+        </p>
+
+        <h2 id="changes">11. Changes to this policy</h2>
+        <p>
+          This policy may change when the app’s behaviour changes. The updated date at
+          the top of the page will change, and the current version is always available
+          at this URL. Because the project is open source, you can also review the
+          commit history and the Android source to see how data is handled.
+        </p>
+
+        <h2 id="contact">12. Contact</h2>
+        <p>
+          Questions about privacy can be raised in the public issue tracker:
+          <a href="https://github.com/reptoscompany/Srifyy/issues" target="_blank" rel="noopener noreferrer">github.com/reptoscompany/Srifyy/issues</a>.
+          Please do not post account credentials, tokens or personal data in an issue.
+        </p>
+        <p>
+          For security reports, use the
+          <a href="https://github.com/reptoscompany/Srifyy/security" target="_blank" rel="noopener noreferrer">security policy</a>.
+        </p>
+
+        <div class="callout">
+          <p><strong>Third-party policies:</strong> <a href="https://www.spotify.com/legal/privacy-policy/" target="_blank" rel="noopener noreferrer">Spotify</a> · <a href="https://policies.google.com/privacy" target="_blank" rel="noopener noreferrer">Google</a> · <a href="https://www.youtube.com/t/terms" target="_blank" rel="noopener noreferrer">YouTube Terms</a> · <a href="https://lrclib.net" target="_blank" rel="noopener noreferrer">LRCLIB</a> · <a href="https://docs.github.com/en/site-policy/privacy-policies/github-general-privacy-statement" target="_blank" rel="noopener noreferrer">GitHub</a></p>
+        </div>
+      </article>
+    </div>
+  </main>
+
+  <footer class="site-footer">
+    <div class="shell">
+      <div class="footer-top">
+        <div class="footer-brand">
+          <a class="brand" href="../" aria-label="SRIFYY home">
+            <img src="../assets/images/logo-mark-128.png" width="34" height="34" alt="">
+            <span class="brand__word">SRIF<span>YY</span></span>
+          </a>
+          <p>Your music, your world. A premium open-source player for Spotify, YouTube Music and local files.</p>
+          <div class="footer-social">
+            <a class="icon-btn" href="https://github.com/reptoscompany/Srifyy" target="_blank" rel="noopener noreferrer" aria-label="SRIFYY on GitHub">
+              <svg class="icon" aria-hidden="true"><use href="../assets/images/icons.svg#i-github"></use></svg>
+            </a>
+            <a class="icon-btn" href="https://github.com/reptoscompany/Srifyy/issues" target="_blank" rel="noopener noreferrer" aria-label="SRIFYY issue tracker">
+              <svg class="icon icon--stroke" aria-hidden="true"><use href="../assets/images/icons.svg#i-info"></use></svg>
+            </a>
+          </div>
+        </div>
+        <div class="footer-col">
+          <h2>Product</h2>
+          <ul>
+            <li><a href="../features/">Features</a></li>
+            <li><a href="../download/">Download</a></li>
+            <li><a href="../features/#appearance">Midnight Glass</a></li>
+            <li><a href="../support/#faq">FAQ</a></li>
+          </ul>
+        </div>
+        <div class="footer-col">
+          <h2>Project</h2>
+          <ul>
+            <li><a href="https://github.com/reptoscompany/Srifyy" target="_blank" rel="noopener noreferrer">GitHub</a></li>
+            <li><a href="https://github.com/reptoscompany/Srifyy/releases" target="_blank" rel="noopener noreferrer">Releases</a></li>
+            <li><a href="https://github.com/reptoscompany/Srifyy/issues" target="_blank" rel="noopener noreferrer">Issues</a></li>
+            <li><a href="https://github.com/reptoscompany/Srifyy/blob/main/LICENSE" target="_blank" rel="noopener noreferrer">License</a></li>
+          </ul>
+        </div>
+        <div class="footer-col">
+          <h2>Legal</h2>
+          <ul>
+            <li><a href="./">Privacy policy</a></li>
+            <li><a href="../terms/">Terms of use</a></li>
+            <li><a href="../support/">Support</a></li>
+            <li><a href="https://github.com/reptoscompany/Srifyy/security" target="_blank" rel="noopener noreferrer">Security</a></li>
+          </ul>
+        </div>
+      </div>
+      <div class="footer-bottom">
+        <p>© <span data-year>2026</span> SRIFYY contributors. Free software under the GNU GPL-3.0.</p>
+        <div class="footer-bottom__links">
+          <a href="./">Privacy</a>
+          <a href="../terms/">Terms</a>
+          <a href="../support/">Support</a>
+          <a href="https://github.com/reptoscompany/Srifyy" target="_blank" rel="noopener noreferrer">Source</a>
+        </div>
+      </div>
+      <p class="footer-note">SRIFYY is an independent project. It is not affiliated with, endorsed by or sponsored by Spotify AB, Google LLC or YouTube. Spotify, YouTube Music and Android are trademarks of their respective owners.</p>
+      <div class="footer-wordmark" aria-hidden="true">SRIFYY</div>
+    </div>
+  </footer>
+
+  <script src="../assets/js/app.js" defer></script>
+</body>
+</html>

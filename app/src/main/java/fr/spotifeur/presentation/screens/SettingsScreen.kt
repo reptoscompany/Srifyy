@@ -430,6 +430,33 @@ private fun PlaybackSettings(model: SpotifeurModel, navController: NavHostContro
             leadingIcon = { Icon(Icons.Rounded.Download, null, tint = GlassTokens.VioletHighlight) },
         )
         SwitchSettingItem(stringResource(R.string.settings_normalization_title), stringResource(R.string.settings_normalization_subtitle), s.audioNormalization, { v -> update { it.copy(audioNormalization = v) } }, leadingIcon = { Icon(Icons.Rounded.GraphicEq, null, tint = GlassTokens.VioletHighlight) })
+        SwitchSettingItem(stringResource(R.string.settings_visualizer_title), stringResource(R.string.settings_visualizer_subtitle), s.visualizerEnabled, { v -> update { it.copy(visualizerEnabled = v) } }, leadingIcon = { Icon(Icons.Rounded.GraphicEq, null, tint = GlassTokens.VioletHighlight) })
+        ThemeSelectorItem(
+            label = stringResource(R.string.settings_visualizer_style_title),
+            description = stringResource(R.string.settings_visualizer_style_description),
+            options = mapOf(
+                AppSettings.VISUALIZER_STYLE_SPECTRUM to stringResource(R.string.settings_visualizer_style_spectrum),
+                AppSettings.VISUALIZER_STYLE_WAVEFORM to stringResource(R.string.settings_visualizer_style_waveform),
+                AppSettings.VISUALIZER_STYLE_CIRCULAR to stringResource(R.string.settings_visualizer_style_circular),
+                AppSettings.VISUALIZER_STYLE_PARTICLES to stringResource(R.string.settings_visualizer_style_particles),
+            ),
+            selectedKey = AppSettings.sanitizeVisualizerStyle(s.visualizerStyle),
+            onSelectionChanged = { key -> update { it.copy(visualizerStyle = key) } },
+            leadingIcon = { Icon(Icons.Outlined.Style, null, tint = GlassTokens.VioletHighlight) },
+        )
+        ThemeSelectorItem(
+            label = stringResource(R.string.settings_visualizer_accent_title),
+            description = stringResource(R.string.settings_visualizer_accent_description),
+            options = mapOf(
+                AppSettings.VISUALIZER_ACCENT_VIOLET to stringResource(R.string.settings_visualizer_accent_violet),
+                AppSettings.VISUALIZER_ACCENT_ALBUM_ART to stringResource(R.string.settings_visualizer_accent_album_art),
+                AppSettings.VISUALIZER_ACCENT_CYAN to stringResource(R.string.settings_visualizer_accent_cyan),
+                AppSettings.VISUALIZER_ACCENT_ROSE to stringResource(R.string.settings_visualizer_accent_rose),
+            ),
+            selectedKey = AppSettings.sanitizeVisualizerAccent(s.visualizerAccent),
+            onSelectionChanged = { key -> update { it.copy(visualizerAccent = key) } },
+            leadingIcon = { Icon(Icons.Rounded.Palette, null, tint = GlassTokens.VioletHighlight) },
+        )
         SwitchSettingItem(stringResource(R.string.settings_keep_playing_title), stringResource(R.string.settings_keep_playing_subtitle), s.keepPlayingInBackground, { v -> update { it.copy(keepPlayingInBackground = v) } }, leadingIcon = { Icon(Icons.Rounded.MusicNote, null, tint = GlassTokens.VioletHighlight) })
         SwitchSettingItem(stringResource(R.string.settings_pause_on_volume_zero), stringResource(R.string.settings_pause_on_volume_zero_desc), s.pauseOnVolumeZero, { v -> update { it.copy(pauseOnVolumeZero = v) } }, leadingIcon = { Icon(painterResource(R.drawable.rounded_volume_down_24), null, tint = GlassTokens.VioletHighlight) })
         SwitchSettingItem(stringResource(R.string.settings_headphones_resume_title), stringResource(R.string.settings_headphones_resume_subtitle), s.resumeOnHeadphones, { v -> update { it.copy(resumeOnHeadphones = v) } }, leadingIcon = { Icon(painterResource(R.drawable.rounded_headphones_24), null, tint = GlassTokens.VioletHighlight) })

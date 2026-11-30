@@ -1,0 +1,4 @@
+User-agent: *
+Allow: /
+
+Sitemap: https://reptoscompany.github.io/Srifyy/sitemap.xml

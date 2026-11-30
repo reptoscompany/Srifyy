@@ -190,6 +190,7 @@ class CastController(
         remote.addProgressListener(progress, 1000L)
         remote.queueLoad(items, startIndex, MediaStatus.REPEAT_MODE_REPEAT_OFF, state.positionMs.toLong(), null)
         model.player.pause()
+        fr.spotifeur.playback.VisualizerRuntime.shared.setCastActive(true)
         mutableRemoteActive.value = true
     }
 
@@ -202,6 +203,7 @@ class CastController(
         session = null
         server?.close(); server = null
         mutableConnecting.value = false
+        fr.spotifeur.playback.VisualizerRuntime.shared.setCastActive(false)
         if (mutableRemoteActive.value) {
             mutableRemoteActive.value = false
             mutableRemote.value = null

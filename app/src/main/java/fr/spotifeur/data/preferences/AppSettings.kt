@@ -59,6 +59,10 @@ data class AppSettings(
     val downloadQuality: String = "very_high",
     /** Loudness normalization of Spotify and YouTube Music tracks from the loudness each service publishes. */
     val audioNormalization: Boolean = false,
+    /** Real-time PCM audio visualizer inside the player. */
+    val visualizerEnabled: Boolean = false,
+    val visualizerStyle: String = VISUALIZER_STYLE_SPECTRUM,
+    val visualizerAccent: String = VISUALIZER_ACCENT_VIOLET,
     /** The ⋮ button at the top right of the full player. */
     val showPlayerMenuButton: Boolean = true,
     /** Horizontal swipe on the mini player: [MINI_SWIPE_TRACKS], [MINI_SWIPE_DISMISS] or [MINI_SWIPE_OFF]. */
@@ -88,6 +92,9 @@ data class AppSettings(
         .put("swipeRight", swipeRight).put("swipeLeft", swipeLeft)
         .put("streamingQualityWifi", streamingQualityWifi).put("streamingQualityMobile", streamingQualityMobile)
         .put("downloadQuality", downloadQuality).put("audioNormalization", audioNormalization)
+        .put("visualizerEnabled", visualizerEnabled)
+        .put("visualizerStyle", visualizerStyle)
+        .put("visualizerAccent", visualizerAccent)
         .put("showPlayerMenuButton", showPlayerMenuButton).put("miniPlayerSwipe", miniPlayerSwipe)
         .put("showSearchSources", showSearchSources)
 
@@ -102,6 +109,30 @@ data class AppSettings(
         const val MINI_SWIPE_TRACKS = "tracks"
         const val MINI_SWIPE_DISMISS = "dismiss"
         const val MINI_SWIPE_OFF = "off"
+        const val VISUALIZER_STYLE_SPECTRUM = "spectrum"
+        const val VISUALIZER_STYLE_WAVEFORM = "waveform"
+        const val VISUALIZER_STYLE_CIRCULAR = "circular"
+        const val VISUALIZER_STYLE_PARTICLES = "particles"
+        const val VISUALIZER_ACCENT_VIOLET = "violet"
+        const val VISUALIZER_ACCENT_ALBUM_ART = "album_art"
+        const val VISUALIZER_ACCENT_CYAN = "cyan"
+        const val VISUALIZER_ACCENT_ROSE = "rose"
+
+        fun sanitizeVisualizerStyle(value: String?): String = when (value) {
+            VISUALIZER_STYLE_SPECTRUM,
+            VISUALIZER_STYLE_WAVEFORM,
+            VISUALIZER_STYLE_CIRCULAR,
+            VISUALIZER_STYLE_PARTICLES -> value
+            else -> VISUALIZER_STYLE_SPECTRUM
+        }
+
+        fun sanitizeVisualizerAccent(value: String?): String = when (value) {
+            VISUALIZER_ACCENT_VIOLET,
+            VISUALIZER_ACCENT_ALBUM_ART,
+            VISUALIZER_ACCENT_CYAN,
+            VISUALIZER_ACCENT_ROSE -> value
+            else -> VISUALIZER_ACCENT_VIOLET
+        }
 
         /** Unknown or missing fields keep their default, so old backups stay valid. */
         fun fromJson(json: JSONObject): AppSettings {
@@ -149,6 +180,9 @@ data class AppSettings(
                 streamingQualityMobile = json.optString("streamingQualityMobile", d.streamingQualityMobile),
                 downloadQuality = json.optString("downloadQuality", d.downloadQuality),
                 audioNormalization = json.optBoolean("audioNormalization", d.audioNormalization),
+                visualizerEnabled = json.optBoolean("visualizerEnabled", d.visualizerEnabled),
+                visualizerStyle = sanitizeVisualizerStyle(json.optString("visualizerStyle", d.visualizerStyle)),
+                visualizerAccent = sanitizeVisualizerAccent(json.optString("visualizerAccent", d.visualizerAccent)),
                 showPlayerMenuButton = json.optBoolean("showPlayerMenuButton", d.showPlayerMenuButton),
                 miniPlayerSwipe = json.optString("miniPlayerSwipe", d.miniPlayerSwipe)
                     .takeIf { it in setOf(MINI_SWIPE_TRACKS, MINI_SWIPE_DISMISS, MINI_SWIPE_OFF) } ?: d.miniPlayerSwipe,
