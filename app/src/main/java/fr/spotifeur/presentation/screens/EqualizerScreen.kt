@@ -827,10 +827,21 @@ private fun GraphBandSliders(
         // Graph Canvas Overlay
         if (isEnabled) {
             val primaryColor = GlassTokens.VioletHighlight
-            
+            val fillBrush = remember(primaryColor) {
+                Brush.verticalGradient(
+                    colors = listOf(
+                        primaryColor.copy(alpha = 0.3f),
+                        Color.Transparent
+                    )
+                )
+            }
+            val linePath = remember { Path() }
+            val fillPath = remember { Path() }
+
             androidx.compose.foundation.Canvas(modifier = Modifier.fillMaxSize().padding(horizontal = 8.dp)) {
                 val widthPerBand = size.width / bandLevels.size
-                val path = Path()
+                linePath.reset()
+                fillPath.reset()
                 
                 // Constants from CustomVerticalSlider
                 val sliderTopPadding = 20.dp.toPx()
@@ -850,7 +861,7 @@ private fun GraphBandSliders(
                 }
                 
                 if (points.isNotEmpty()) {
-                    path.moveTo(points[0].x, points[0].y)
+                    linePath.moveTo(points[0].x, points[0].y)
                     
                     for (i in 0 until points.size - 1) {
                         val p0 = points[maxOf(0, i - 1)]
@@ -863,33 +874,25 @@ private fun GraphBandSliders(
                         val cp2X = p2.x - (p3.x - p1.x) * 0.2f
                         val cp2Y = p2.y - (p3.y - p1.y) * 0.2f
                         
-                        path.cubicTo(cp1X, cp1Y, cp2X, cp2Y, p2.x, p2.y)
+                        linePath.cubicTo(cp1X, cp1Y, cp2X, cp2Y, p2.x, p2.y)
                     }
                     
                     // Draw Line
                     drawPath(
-                        path = path,
+                        path = linePath,
                         color = primaryColor,
                         style = Stroke(width = 3.dp.toPx(), cap = StrokeCap.Round)
                     )
                     
                     // Draw Fill
-                    val fillPath = Path()
-                    fillPath.addPath(path)
+                    fillPath.addPath(linePath)
                     fillPath.lineTo(points.last().x, size.height - sliderBottomPadding)
                     fillPath.lineTo(points.first().x, size.height - sliderBottomPadding)
                     fillPath.close()
                     
                     drawPath(
                         path = fillPath,
-                        brush = Brush.verticalGradient(
-                            colors = listOf(
-                                primaryColor.copy(alpha = 0.3f),
-                                Color.Transparent
-                            ),
-                            startY = 0f,
-                            endY = size.height
-                        )
+                        brush = fillBrush
                     )
                 }
             }

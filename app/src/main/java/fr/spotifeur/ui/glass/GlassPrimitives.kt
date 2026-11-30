@@ -28,6 +28,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
@@ -79,15 +80,16 @@ fun GlassBackdrop(
     Box(
         modifier = modifier
             .fillMaxSize()
-            .background(GlassTokens.CanvasBlack),
-    ) {
-        Box(Modifier.fillMaxSize().background(BackdropVerticalBrush))
-        if (showAura) {
-            Box(Modifier.fillMaxSize().background(BackdropPrimaryAuraBrush))
-            Box(Modifier.fillMaxSize().background(BackdropSecondaryAuraBrush))
-        }
-        content()
-    }
+            .drawBehind {
+                drawRect(GlassTokens.CanvasBlack)
+                drawRect(BackdropVerticalBrush)
+                if (showAura) {
+                    drawRect(BackdropPrimaryAuraBrush)
+                    drawRect(BackdropSecondaryAuraBrush)
+                }
+            },
+        content = content,
+    )
 }
 
 /**
@@ -122,8 +124,12 @@ fun GlassSurface(
     Box(
         modifier = modifier
             .clip(shape)
-            .background(resolvedFill)
-            .let { base -> if (includeSheen) base.background(GlassTokens.SpecularSheenBrush) else base }
+            .drawBehind {
+                drawRect(resolvedFill)
+                if (includeSheen) {
+                    drawRect(GlassTokens.SpecularSheenBrush)
+                }
+            }
             .border(width = borderWidth, brush = borderBrush, shape = shape),
     ) {
         CompositionLocalProvider(LocalContentColor provides contentColor) {
@@ -156,28 +162,35 @@ private fun Modifier.glassPressFeedback(
         animationSpec = motion.spec(GlassMotionSpecs.PressScale),
         label = "glassPressScale",
     )
-    val contentAlpha by animateFloatAsState(
-        targetValue = if (enabled) 1f else disabledAlpha,
-        animationSpec = motion.spec(GlassMotionSpecs.FastFloat),
-        label = "glassEnabledAlpha",
-    )
-    val pressGlow by animateFloatAsState(
-        targetValue = if (enabled && pressed && !motion.reducedMotion) highlightAlphaOnPress else 0f,
-        animationSpec = motion.spec(GlassMotionSpecs.VeryFastFloat),
-        label = "glassPressGlow",
-    )
+    val contentAlpha = if (enabled) 1f else disabledAlpha
+    val pressDenominator = (1f - GlassMotionSpecs.PressScaleTarget).coerceAtLeast(0.001f)
+    val glowAlpha = if (!motion.reducedMotion && highlightAlphaOnPress > 0f && scale < 0.999f) {
+        (((1f - scale) / pressDenominator).coerceIn(0f, 1f)) * highlightAlphaOnPress
+    } else {
+        0f
+    }
     return this
-        .graphicsLayer {
-            scaleX = scale
-            scaleY = scale
-            alpha = contentAlpha
-        }
-        .drawWithContent {
-            drawContent()
-            if (pressGlow > 0f) {
-                drawRect(Color.White.copy(alpha = pressGlow))
+        .then(
+            if (scale != 1f || contentAlpha != 1f) {
+                Modifier.graphicsLayer {
+                    scaleX = scale
+                    scaleY = scale
+                    alpha = contentAlpha
+                }
+            } else {
+                Modifier
             }
-        }
+        )
+        .then(
+            if (glowAlpha > 0.001f) {
+                Modifier.drawWithContent {
+                    drawContent()
+                    drawRect(Color.White.copy(alpha = glowAlpha))
+                }
+            } else {
+                Modifier
+            }
+        )
 }
 
 /**
@@ -218,7 +231,7 @@ fun GlassCard(
         containerColor = containerColor,
         borderWidth = borderWidth,
         borderBrush = borderBrush,
-        animateFill = true,
+        animateFill = false,
     ) {
         Box(Modifier.padding(contentPadding), content = content)
     }

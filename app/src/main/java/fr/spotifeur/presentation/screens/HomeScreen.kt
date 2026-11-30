@@ -1,6 +1,5 @@
 package fr.spotifeur.presentation.screens
 
-import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
@@ -9,7 +8,6 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -61,10 +59,12 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -148,6 +148,18 @@ private val MixCoverScrimBrush = Brush.verticalGradient(
     1.0f to Color(0xFF1A0D30).copy(alpha = 0.65f),
 )
 
+private val HomeHeaderIdleBrush = Brush.verticalGradient(
+    0.0f to GlassTokens.CanvasBlack.copy(alpha = 0.72f),
+    0.75f to Color.Transparent,
+    1.0f to Color.Transparent,
+)
+
+private val HomeHeaderScrolledBrush = Brush.verticalGradient(
+    0.0f to GlassTokens.CanvasBlack.copy(alpha = 0.94f),
+    0.75f to Color(0xFF0A0910).copy(alpha = 0.85f),
+    1.0f to Color.Transparent,
+)
+
 /**
  * SRIFYY Home screen redesigned with an Apple-inspired Liquid Glass visual language over a
  * deep obsidian canvas, preserving all live library, history, pin, and recommendation sources.
@@ -163,7 +175,6 @@ fun HomeScreen(model: SpotifeurModel, navController: NavHostController, paddingV
     val localPlaylists by model.localPlaylists.collectAsStateWithLifecycle()
     val youTubePlaylists by model.youTubePlaylists.collectAsStateWithLifecycle()
     val youTubeAccount by model.youTubeAccount.collectAsStateWithLifecycle()
-    val googleAccount by model.googleAccount.collectAsStateWithLifecycle()
     val recent by model.recent.collectAsStateWithLifecycle()
     val historyEntries by model.listeningHistory.entries.collectAsStateWithLifecycle()
     val localFiles by model.localTracks.collectAsStateWithLifecycle()
@@ -181,14 +192,29 @@ fun HomeScreen(model: SpotifeurModel, navController: NavHostController, paddingV
     val playlistsTitle = stringResource(R.string.home_featured_playlists)
     val albumsTitle = stringResource(R.string.home_albums)
     val artistsTitle = stringResource(R.string.home_artists)
-    val shelfTitles = mapOf(
-        HomeShelf.PINS to stringResource(R.string.home_pins),
-        HomeShelf.RECENT to stringResource(R.string.home_recently_played),
-        HomeShelf.MULTI_SERVICE to stringResource(R.string.home_multi_service),
-        HomeShelf.SPOTIFY_PLAYLISTS to stringResource(R.string.home_spotify_playlists),
-        HomeShelf.YOUTUBE_PLAYLISTS to stringResource(R.string.home_youtube_playlists),
-        HomeShelf.LOCAL_FILES to stringResource(R.string.home_local_files),
-    )
+    val pinsTitle = stringResource(R.string.home_pins)
+    val recentTitle = stringResource(R.string.home_recently_played)
+    val multiTitle = stringResource(R.string.home_multi_service)
+    val spotifyPlaylistsTitle = stringResource(R.string.home_spotify_playlists)
+    val youtubePlaylistsTitle = stringResource(R.string.home_youtube_playlists)
+    val localFilesTitle = stringResource(R.string.home_local_files)
+    val shelfTitles = remember(
+        pinsTitle,
+        recentTitle,
+        multiTitle,
+        spotifyPlaylistsTitle,
+        youtubePlaylistsTitle,
+        localFilesTitle,
+    ) {
+        mapOf(
+            HomeShelf.PINS to pinsTitle,
+            HomeShelf.RECENT to recentTitle,
+            HomeShelf.MULTI_SERVICE to multiTitle,
+            HomeShelf.SPOTIFY_PLAYLISTS to spotifyPlaylistsTitle,
+            HomeShelf.YOUTUBE_PLAYLISTS to youtubePlaylistsTitle,
+            HomeShelf.LOCAL_FILES to localFilesTitle,
+        )
+    }
 
     val content = library.content
     val multi = remember(localPlaylists, localBadge) {
@@ -256,13 +282,15 @@ fun HomeScreen(model: SpotifeurModel, navController: NavHostController, paddingV
         derivedStateOf { listState.firstVisibleItemIndex > 0 || listState.firstVisibleItemScrollOffset > scrollThresholdPx }
     }
     var reordering by rememberSaveable { mutableStateOf(false) }
-    val open: (Music) -> Unit = { navController.openMusic(ui, it) }
+    val open: (Music) -> Unit = remember(navController, ui) { { navController.openMusic(ui, it) } }
     var optionsFor by remember { mutableStateOf<Music?>(null) }
-    val showOptions: (Music) -> Unit = { optionsFor = it }
-    val openLibrary: () -> Unit = { navController.navigateToTopLevelSafely(Screen.Library.route) }
-    val openSearch: () -> Unit = { navController.navigateToTopLevelSafely(Screen.Search.route) }
-    val openTab: (LibraryTabId) -> () -> Unit = { tab ->
-        { ui.requestedLibraryTab.value = tab.storageKey; openLibrary() }
+    val showOptions: (Music) -> Unit = remember { { optionsFor = it } }
+    val openLibrary: () -> Unit = remember(navController) { { navController.navigateToTopLevelSafely(Screen.Library.route) } }
+    val openSearch: () -> Unit = remember(navController) { { navController.navigateToTopLevelSafely(Screen.Search.route) } }
+    val openTab: (LibraryTabId) -> () -> Unit = remember(ui, openLibrary) {
+        { tab ->
+            { ui.requestedLibraryTab.value = tab.storageKey; openLibrary() }
+        }
     }
 
     val statusBarTop = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
@@ -275,10 +303,12 @@ fun HomeScreen(model: SpotifeurModel, navController: NavHostController, paddingV
         useDarkNavigationIcons = false,
     )
 
+    val configuration = LocalConfiguration.current
+    val responsiveColumns = if (configuration.screenWidthDp >= 600) 3 else 2
+    val horizontalGutter = if (configuration.screenWidthDp >= 600) 22.dp else 16.dp
+
     GlassBackdrop {
-        BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
-            val responsiveColumns = if (maxWidth >= 600.dp) 3 else 2
-            val horizontalGutter = if (maxWidth >= 600.dp) 22.dp else 16.dp
+        Box(modifier = Modifier.fillMaxSize()) {
 
         PullToRefreshBox(
             isRefreshing = library.loading && content != null,
@@ -296,7 +326,7 @@ fun HomeScreen(model: SpotifeurModel, navController: NavHostController, paddingV
             ) {
                 item(key = "greeting_hero", contentType = "greeting_hero") {
                     GreetingHeroSection(
-                        listenerName = youTubeAccount?.name ?: googleAccount?.preferredLabel,
+                        listenerName = youTubeAccount?.name,
                         isOffline = !online,
                         likedCount = content?.savedTrackCount ?: 0,
                         downloadCount = completeDownloads.size,
@@ -546,28 +576,23 @@ private fun LiquidGlassHomeHeader(
     onSettingsClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val barAlpha by animateFloatAsState(
-        targetValue = if (isScrolled) 0.78f else 0f,
-        animationSpec = tween(260),
+    val motion = LocalGlassMotion.current
+    val scrolledProgress by animateFloatAsState(
+        targetValue = if (isScrolled) 1f else 0f,
+        animationSpec = motion.spec(GlassMotionSpecs.FastFloat),
         label = "homeHeaderAlpha",
-    )
-    val borderAlpha by animateFloatAsState(
-        targetValue = if (isScrolled) 0.14f else 0f,
-        animationSpec = tween(260),
-        label = "homeHeaderBorder",
     )
     val statusBarTop = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
 
     Box(
         modifier = modifier
             .fillMaxWidth()
-            .background(
-                Brush.verticalGradient(
-                    0.0f to GlassTokens.CanvasBlack.copy(alpha = (0.72f + barAlpha * 0.22f).coerceAtMost(0.94f)),
-                    0.75f to Color(0xFF0A0910).copy(alpha = barAlpha * 0.85f),
-                    1.0f to Color.Transparent,
-                )
-            )
+            .drawBehind {
+                drawRect(HomeHeaderIdleBrush)
+                if (scrolledProgress > 0.001f) {
+                    drawRect(HomeHeaderScrolledBrush, alpha = scrolledProgress)
+                }
+            }
             .padding(top = statusBarTop, start = 16.dp, end = 16.dp)
             .height(HeaderBarHeight),
     ) {
@@ -632,13 +657,13 @@ private fun LiquidGlassHomeHeader(
                 }
             }
         }
-        if (borderAlpha > 0.01f) {
+        if (scrolledProgress > 0.05f) {
             Box(
                 Modifier
                     .align(Alignment.BottomCenter)
                     .fillMaxWidth()
                     .height(0.5.dp)
-                    .background(Color.White.copy(alpha = borderAlpha))
+                    .background(Color.White.copy(alpha = scrolledProgress * 0.14f))
             )
         }
     }
@@ -1300,22 +1325,12 @@ private fun PinnedPill(
     onClick: () -> Unit,
     onLongClick: () -> Unit,
 ) {
-    val motion = LocalGlassMotion.current
-    val schemeState by remember(item.imageUrl) {
-        ui.getAlbumColorSchemeFlow(item.imageUrl.orEmpty())
-    }.collectAsStateWithLifecycle()
-    val tint by animateColorAsState(
-        targetValue = schemeState?.dark?.primaryContainer?.copy(alpha = 0.52f) ?: GlassTokens.FillStandard,
-        animationSpec = motion.spec(GlassMotionSpecs.StandardColor),
-        label = "pinGlassContainer",
-    )
     GlassCard(
         onClick = onClick,
         onLongClick = onLongClick,
         onClickLabel = item.title,
         modifier = modifier.height(PinPillHeight),
         shape = RoundedCornerShape(20.dp),
-        containerColor = tint,
     ) {
         BlurredCover(item.imageUrl, ui = ui, disableBlur = disableBlur)
         Row(

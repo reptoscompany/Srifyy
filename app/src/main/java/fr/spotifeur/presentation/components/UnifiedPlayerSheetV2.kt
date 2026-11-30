@@ -37,6 +37,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
@@ -634,50 +635,50 @@ fun UnifiedPlayerSheetV2(
                                 }
                             }
                             .clip(sheetInteractionState.playerShadowShape)
-                            .drawWithContent {
-                                val fraction = playerContentExpansionFraction.value.coerceIn(0f, 1f)
-                                val miniWeight = (1f - fraction * 2.5f).coerceIn(0f, 1f)
-                                val fullWeight = (fraction * 2f).coerceIn(0f, 1f)
-                                if (fullWeight > 0f) {
-                                    drawRect(brush = fullPlayerBackdropBrush, alpha = fullWeight)
-                                    drawRect(
-                                        brush = Brush.radialGradient(
-                                            colors = listOf(
-                                                artworkAmbientColor.copy(alpha = 0.22f * fullWeight),
-                                                GlassTokens.AuraPrimary.copy(alpha = 0.14f * fullWeight),
-                                                Color.Transparent,
+                            .drawWithCache {
+                                val fullAmbientBrush = Brush.radialGradient(
+                                    colors = listOf(
+                                        artworkAmbientColor.copy(alpha = 0.22f),
+                                        GlassTokens.AuraPrimary.copy(alpha = 0.14f),
+                                        Color.Transparent,
+                                    ),
+                                    center = Offset(size.width * 0.5f, size.height * 0.28f),
+                                    radius = (size.width * 0.85f).coerceAtLeast(1f),
+                                )
+                                val miniGlowBrush = Brush.radialGradient(
+                                    colors = listOf(
+                                        miniGlowColor.copy(alpha = 0.20f),
+                                        Color.Transparent,
+                                    ),
+                                    center = Offset(size.height * 0.65f, size.height * 0.5f),
+                                    radius = (size.height * 2.2f).coerceAtLeast(1f),
+                                )
+                                onDrawWithContent {
+                                    val fraction = playerContentExpansionFraction.value.coerceIn(0f, 1f)
+                                    val miniWeight = (1f - fraction * 2.5f).coerceIn(0f, 1f)
+                                    val fullWeight = (fraction * 2f).coerceIn(0f, 1f)
+                                    if (fullWeight > 0f) {
+                                        drawRect(brush = fullPlayerBackdropBrush, alpha = fullWeight)
+                                        drawRect(brush = fullAmbientBrush, alpha = fullWeight)
+                                    }
+                                    if (miniWeight > 0f) {
+                                        drawRect(color = miniGlassFill, alpha = miniWeight)
+                                        drawRect(brush = miniGlowBrush, alpha = miniWeight)
+                                        drawRect(brush = GlassTokens.SpecularSheenBrush, alpha = miniWeight)
+                                    }
+                                    drawContent()
+                                    if (miniWeight > 0f) {
+                                        drawOutline(
+                                            outline = sheetInteractionState.playerShadowShape.createOutline(
+                                                size,
+                                                layoutDirection,
+                                                this,
                                             ),
-                                            center = Offset(size.width * 0.5f, size.height * 0.28f),
-                                            radius = (size.width * 0.85f).coerceAtLeast(1f),
+                                            brush = GlassTokens.SpecularBorderBrush,
+                                            alpha = miniWeight,
+                                            style = Stroke(width = 1.dp.toPx()),
                                         )
-                                    )
-                                }
-                                if (miniWeight > 0f) {
-                                    drawRect(color = miniGlassFill, alpha = miniWeight)
-                                    drawRect(
-                                        brush = Brush.radialGradient(
-                                            colors = listOf(
-                                                miniGlowColor.copy(alpha = 0.20f * miniWeight),
-                                                Color.Transparent,
-                                            ),
-                                            center = Offset(size.height * 0.65f, size.height * 0.5f),
-                                            radius = size.height * 2.2f,
-                                        )
-                                    )
-                                    drawRect(brush = GlassTokens.SpecularSheenBrush, alpha = miniWeight)
-                                }
-                                drawContent()
-                                if (miniWeight > 0f) {
-                                    drawOutline(
-                                        outline = sheetInteractionState.playerShadowShape.createOutline(
-                                            size,
-                                            layoutDirection,
-                                            this,
-                                        ),
-                                        brush = GlassTokens.SpecularBorderBrush,
-                                        alpha = miniWeight,
-                                        style = Stroke(width = 1.dp.toPx()),
-                                    )
+                                    }
                                 }
                             }
                             // innerLayout:

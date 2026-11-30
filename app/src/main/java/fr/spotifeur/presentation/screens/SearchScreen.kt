@@ -104,6 +104,15 @@ import fr.spotifeur.ui.glass.glassPressScale
 import fr.spotifeur.ui.theme.SpotifeurStatusBarStyle
 import kotlinx.coroutines.flow.distinctUntilChanged
 
+private val SearchBottomFadeBrush = Brush.verticalGradient(
+    colorStops = arrayOf(
+        0.0f to Color.Transparent,
+        0.2f to Color.Transparent,
+        0.78f to GlassTokens.CanvasBlack.copy(alpha = 0.88f),
+        1.0f to GlassTokens.CanvasBlack
+    )
+)
+
 private fun SearchFilterType.kind(): MusicKind? = when (this) {
     SearchFilterType.ALL -> null
     SearchFilterType.SONGS -> MusicKind.Track
@@ -520,16 +529,7 @@ fun SearchScreen(
                 .fillMaxWidth()
                 .align(Alignment.BottomCenter)
                 .height(resolveMainScreenBottomGradientHeight(navBarCompactMode))
-                .background(
-                    brush = Brush.verticalGradient(
-                        colorStops = arrayOf(
-                            0.0f to Color.Transparent,
-                            0.2f to Color.Transparent,
-                            0.78f to GlassTokens.CanvasBlack.copy(alpha = 0.88f),
-                            1.0f to GlassTokens.CanvasBlack
-                        )
-                    )
-                )
+                .background(brush = SearchBottomFadeBrush)
         )
     }
     SongOptionsHost(ui, navController, selected, songs, searchQuery) { selected = null }

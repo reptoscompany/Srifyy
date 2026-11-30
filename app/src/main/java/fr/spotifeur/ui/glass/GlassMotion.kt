@@ -35,11 +35,11 @@ import androidx.compose.ui.unit.IntOffset
  */
 @Immutable
 object GlassMotionDurations {
-    const val VeryFast = 110
-    const val Fast = 160
-    const val Standard = 240
-    const val Smooth = 340
-    const val Slow = 440
+    const val VeryFast = 80
+    const val Fast = 120
+    const val Standard = 175
+    const val Smooth = 225
+    const val Slow = 290
     const val Instant = 0
 }
 
@@ -69,17 +69,17 @@ object GlassMotionEasing {
  */
 @Immutable
 object GlassMotionSprings {
-    const val SnappyDamping = 0.88f
-    const val SnappyStiffness = 560f
+    const val SnappyDamping = 0.94f
+    const val SnappyStiffness = 780f
 
-    const val StandardDamping = 0.86f
-    const val StandardStiffness = 400f
+    const val StandardDamping = 0.92f
+    const val StandardStiffness = 560f
 
-    const val SmoothDamping = 0.90f
-    const val SmoothStiffness = 280f
+    const val SmoothDamping = 0.92f
+    const val SmoothStiffness = 400f
 
-    const val ExpressiveDamping = 0.82f
-    const val ExpressiveStiffness = 220f
+    const val ExpressiveDamping = 0.88f
+    const val ExpressiveStiffness = 300f
 
     fun <T> snappy(): SpringSpec<T> = spring(
         dampingRatio = SnappyDamping,

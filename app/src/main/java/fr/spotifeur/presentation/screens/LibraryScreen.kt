@@ -108,6 +108,14 @@ import kotlinx.coroutines.launch
 private val accountTabs = listOf(LibraryTabId.PLAYLISTS, LibraryTabId.LIKED, LibraryTabId.ALBUMS, LibraryTabId.ARTISTS, LibraryTabId.LOCAL, LibraryTabId.DOWNLOADS)
 /** Without a Spotify account there are no liked songs, saved albums or followed artists. */
 private val guestTabs = listOf(LibraryTabId.PLAYLISTS, LibraryTabId.LOCAL, LibraryTabId.DOWNLOADS)
+private val LibraryBottomFadeBrush = Brush.verticalGradient(
+    colorStops = arrayOf(
+        0.0f to Color.Transparent,
+        0.2f to Color.Transparent,
+        0.78f to GlassTokens.CanvasBlack.copy(alpha = 0.88f),
+        1.0f to GlassTokens.CanvasBlack
+    )
+)
 
 private fun sortOptions(tab: LibraryTabId): List<SortOption> = when (tab) {
     LibraryTabId.PLAYLISTS -> listOf(SortOption.SongDefaultOrder, SortOption.PlaylistNameAZ, SortOption.PlaylistNameZA)
@@ -366,22 +374,38 @@ fun LibraryScreen(model: SpotifeurModel, navController: NavHostController, paddi
                         }
                         else -> {
                             val loadedContent = content ?: return@AnimatedContent
+                            val playlistSort = sortOf(LibraryTabId.PLAYLISTS)
+                            val sortedPlaylists = remember(localPlaylists, youTubePlaylists, loadedContent.playlists, playlistSort) {
+                                (localPlaylists.map { it.asMusic() } + youTubePlaylists + loadedContent.playlists)
+                                    .distinctBy(Music::id)
+                                    .sortedFor(playlistSort)
+                            }
+                            val albumSort = sortOf(LibraryTabId.ALBUMS)
+                            val sortedAlbums = remember(loadedContent.albums, albumSort) {
+                                loadedContent.albums.sortedFor(albumSort)
+                            }
+                            val artistSort = sortOf(LibraryTabId.ARTISTS)
+                            val sortedArtists = remember(loadedContent.artists, artistSort) {
+                                loadedContent.artists.sortedFor(artistSort)
+                            }
+                            val localSort = sortOf(LibraryTabId.LOCAL)
+                            val sortedLocalTracks = remember(localTracks, localSort) {
+                                localTracks.sortedFor(localSort)
+                            }
                             HorizontalPager(state = pagerState, modifier = Modifier.fillMaxSize()) { page ->
                                 when (libraryTabs[page]) {
                                     LibraryTabId.PLAYLISTS -> PlaylistsTab(
-                                        playlists = (localPlaylists.map { it.asMusic() } + youTubePlaylists + loadedContent.playlists)
-                                            .distinctBy(Music::id)
-                                            .sortedFor(sortOf(LibraryTabId.PLAYLISTS)),
+                                        playlists = sortedPlaylists,
                                         bottom = bottomPadding,
                                         open = open,
                                         onLongPress = pin,
                                         onCreatePlaylist = { creatingPlaylist = true },
                                     )
                                     LibraryTabId.LIKED -> LikedTab(model, ui, navController, loadedContent, bottomPadding)
-                                    LibraryTabId.ALBUMS -> AlbumsTab(loadedContent.albums.sortedFor(sortOf(LibraryTabId.ALBUMS)), albumsAsList, ui, bottomPadding, open, pin)
-                                    LibraryTabId.ARTISTS -> ArtistsTab(loadedContent.artists.sortedFor(sortOf(LibraryTabId.ARTISTS)), bottomPadding, open, pin)
+                                    LibraryTabId.ALBUMS -> AlbumsTab(sortedAlbums, albumsAsList, ui, bottomPadding, open, pin)
+                                    LibraryTabId.ARTISTS -> ArtistsTab(sortedArtists, bottomPadding, open, pin)
                                     LibraryTabId.DOWNLOADS -> DownloadsTab(ui, navController, downloadsTitle, bottomPadding)
-                                    LibraryTabId.LOCAL -> LocalTab(model, ui, navController, localTracks.sortedFor(sortOf(LibraryTabId.LOCAL)), localTitle, bottomPadding)
+                                    LibraryTabId.LOCAL -> LocalTab(model, ui, navController, sortedLocalTracks, localTitle, bottomPadding)
                                 }
                             }
                         }
@@ -394,16 +418,7 @@ fun LibraryScreen(model: SpotifeurModel, navController: NavHostController, paddi
                 .fillMaxWidth()
                 .align(Alignment.BottomCenter)
                 .height(resolveMainScreenBottomGradientHeight(navBarCompactMode))
-                .background(
-                    brush = Brush.verticalGradient(
-                        colorStops = arrayOf(
-                            0.0f to Color.Transparent,
-                            0.2f to Color.Transparent,
-                            0.78f to GlassTokens.CanvasBlack.copy(alpha = 0.88f),
-                            1.0f to GlassTokens.CanvasBlack
-                        )
-                    )
-                )
+                .background(brush = LibraryBottomFadeBrush)
         )
     }
 
@@ -461,7 +476,7 @@ private fun PlaylistsTab(
         contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = 4.dp, bottom = bottom),
         verticalArrangement = Arrangement.spacedBy(fr.spotifeur.presentation.components.listSpacing()),
     ) {
-        items(playlists, key = Music::id) { item ->
+        items(playlists, key = Music::id, contentType = { "playlist_row" }) { item ->
             PlaylistItem(
                 playlist = item.toPlaylist(),
                 onClick = { open(item) },
@@ -484,7 +499,7 @@ private fun AlbumsTab(
     AnimatedContent(
         targetState = asList,
         transitionSpec = {
-            fadeIn(motion.spec(GlassMotionSpecs.StandardFloat)) togetherWith
+            fadeIn(motion.spec(GlassMotionSpecs.FastFloat)) togetherWith
                 fadeOut(motion.spec(GlassMotionSpecs.FastExitFloat))
         },
         label = "albumsViewToggle",
@@ -495,7 +510,7 @@ private fun AlbumsTab(
                 contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = 4.dp, bottom = bottom),
                 verticalArrangement = Arrangement.spacedBy(fr.spotifeur.presentation.components.listSpacing()),
             ) {
-                items(albums, key = Music::id) { item ->
+                items(albums, key = Music::id, contentType = { "album_row" }) { item ->
                     AlbumListItem(
                         album = item.toAlbum(),
                         albumColorSchemePairFlow = ui.getAlbumColorSchemeFlow(item.imageUrl.orEmpty()),
@@ -513,7 +528,7 @@ private fun AlbumsTab(
                 verticalArrangement = Arrangement.spacedBy(if (fr.spotifeur.presentation.components.LocalCompactLists.current) 8.dp else 14.dp),
                 horizontalArrangement = Arrangement.spacedBy(if (fr.spotifeur.presentation.components.LocalCompactLists.current) 8.dp else 14.dp),
             ) {
-                items(albums, key = Music::id) { item ->
+                items(albums, key = Music::id, contentType = { "album_grid" }) { item ->
                     AlbumGridItemRedesigned(
                         album = item.toAlbum(),
                         albumColorSchemePairFlow = ui.getAlbumColorSchemeFlow(item.imageUrl.orEmpty()),
@@ -533,7 +548,7 @@ private fun ArtistsTab(artists: List<Music>, bottom: Dp, open: (Music) -> Unit, 
         contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = 4.dp, bottom = bottom),
         verticalArrangement = Arrangement.spacedBy(fr.spotifeur.presentation.components.listSpacing()),
     ) {
-        items(artists, key = Music::id) { item ->
+        items(artists, key = Music::id, contentType = { "artist_row" }) { item ->
             ArtistListItem(artist = item.toArtist(), onClick = { open(item) }, onLongPress = { onLongPress(item) }, useGlass = true)
         }
     }
@@ -565,7 +580,7 @@ private fun LikedTab(
         contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = 4.dp, bottom = bottom),
         verticalArrangement = Arrangement.spacedBy(fr.spotifeur.presentation.components.listSpacing()),
     ) {
-        itemsIndexed(songs, key = { index, song -> "$index-${song.id}" }) { _, song ->
+        itemsIndexed(songs, key = { index, song -> "$index-${song.id}" }, contentType = { _, _ -> "liked_song" }) { _, song ->
             val current = stable.currentSong?.id == song.id
             EnhancedSongListItem(
                 song = song,
@@ -630,7 +645,7 @@ private fun LocalTab(
             contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = 4.dp, bottom = bottom),
             verticalArrangement = Arrangement.spacedBy(fr.spotifeur.presentation.components.listSpacing()),
         ) {
-            items(songs, key = { it.id }) { song ->
+            items(songs, key = { it.id }, contentType = { "local_song" }) { song ->
                 val current = stable.currentSong?.id == song.id
                 EnhancedSongListItem(
                     song = song,
@@ -656,9 +671,15 @@ private fun DownloadsTab(
 ) {
     val stable by ui.stablePlayerState.collectAsStateWithLifecycle()
     val requests by ui.downloadCollections.collectAsStateWithLifecycle()
-    val entries = requests.values.sortedBy { it.collection.item.title.lowercase() }
-    val singles = entries.filter { it.collection.item.kind == MusicKind.Track }
-    val songs = singles.filter { it.isComplete }.map { it.collection.item.toSong() }
+    val entries = remember(requests) { requests.values.sortedBy { it.collection.item.title.lowercase() } }
+    val singles = remember(entries) { entries.filter { it.collection.item.kind == MusicKind.Track } }
+    val songs = remember(singles) { singles.filter { it.isComplete }.map { it.collection.item.toSong() } }
+    val groups = remember(entries) {
+        listOf(
+            R.string.downloads_playlists to entries.filter { it.collection.item.kind != MusicKind.Track && it.collection.item.kind != MusicKind.Album },
+            R.string.downloads_albums to entries.filter { it.collection.item.kind == MusicKind.Album },
+        )
+    }
     var selected by remember { mutableStateOf<Song?>(null) }
     var options by remember { mutableStateOf<Music?>(null) }
     if (entries.isEmpty()) {
@@ -681,12 +702,8 @@ private fun DownloadsTab(
         contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = 4.dp, bottom = bottom),
         verticalArrangement = Arrangement.spacedBy(fr.spotifeur.presentation.components.listSpacing()),
     ) {
-        val groups = listOf(
-            R.string.downloads_playlists to entries.filter { it.collection.item.kind != MusicKind.Track && it.collection.item.kind != MusicKind.Album },
-            R.string.downloads_albums to entries.filter { it.collection.item.kind == MusicKind.Album },
-        )
         groups.forEach { (heading, group) ->
-            if (group.isNotEmpty()) item(key = "heading:$heading") {
+            if (group.isNotEmpty()) item(key = "heading:$heading", contentType = "downloads_heading") {
                 Text(
                     text = stringResource(heading),
                     modifier = Modifier.padding(horizontal = 8.dp, vertical = 10.dp),
@@ -694,7 +711,7 @@ private fun DownloadsTab(
                     color = GlassTokens.TextPrimary,
                 )
             }
-            items(group, key = { it.collection.item.id }) { entry ->
+            items(group, key = { it.collection.item.id }, contentType = { "download_collection" }) { entry ->
                 val item = entry.collection.item
                 Column {
                     if (item.kind == MusicKind.Album) AlbumListItem(
@@ -710,7 +727,7 @@ private fun DownloadsTab(
                 }
             }
         }
-        if (singles.isNotEmpty()) item(key = "single_heading") {
+        if (singles.isNotEmpty()) item(key = "single_heading", contentType = "downloads_heading") {
             Text(
                 text = stringResource(R.string.downloads_singles),
                 modifier = Modifier.padding(horizontal = 8.dp, vertical = 10.dp),
@@ -718,7 +735,7 @@ private fun DownloadsTab(
                 color = GlassTokens.TextPrimary,
             )
         }
-        items(singles, key = { it.collection.item.id }) { entry ->
+        items(singles, key = { it.collection.item.id }, contentType = { "download_song" }) { entry ->
             val song = entry.collection.item.toSong()
             val current = stable.currentSong?.id == song.id
             Column {

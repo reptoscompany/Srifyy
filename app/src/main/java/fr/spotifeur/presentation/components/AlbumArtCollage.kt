@@ -54,7 +54,7 @@ fun AlbumArtCollage(
 ) {
     val context = LocalContext.current
     val motion = LocalGlassMotion.current
-    val crossfadeMillis = motion.duration(GlassMotionDurations.Standard)
+    val crossfadeMillis = motion.duration(GlassMotionDurations.Fast)
     val songsToShow = remember(songs) {
         (songs.take(6) + List(6 - songs.size.coerceAtMost(6)) { null }).toImmutableList()
     }
@@ -64,6 +64,7 @@ fun AlbumArtCollage(
             song?.albumArtUriString?.let {
                 ImageRequest.Builder(context)
                     .data(it)
+                    .size(256, 256)
                     .dispatcher(Dispatchers.IO)
                     .crossfade(crossfadeMillis)
                     //.placeholder(R.drawable.ic_music_placeholder)

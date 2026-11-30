@@ -1,10 +1,6 @@
 package fr.spotifeur.presentation.components.subcomps
 
-import androidx.compose.animation.core.animateFloat
-import androidx.compose.animation.core.Spring
-import androidx.compose.animation.core.spring
-import androidx.compose.animation.core.tween
-import androidx.compose.animation.core.updateTransition
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.detectTapGestures
@@ -68,11 +64,10 @@ import fr.spotifeur.ui.glass.LocalGlassMotion
 /** Resolves the audio quality to show on a row; returns null while the setting is off. */
 val LocalTrackQuality = androidx.compose.runtime.staticCompositionLocalOf<(Song) -> String?> { { null } }
 
-@Immutable
-private data class EnhancedSongAnimationTarget(
-    val isHighlighted: Boolean = false,
-    val isSelected: Boolean = false
-)
+private val CompactSongRowShape = RoundedCornerShape(16.dp)
+private val RegularSongRowShape = RoundedCornerShape(22.dp)
+private val HighlightedSongRowShape = RoundedCornerShape(50.dp)
+private val DefaultAlbumThumbShape = RoundedCornerShape(10.dp)
 
 private fun lerpFloat(start: Float, stop: Float, fraction: Float): Float {
     return start + (stop - start) * fraction
@@ -131,50 +126,40 @@ fun EnhancedSongListItem(
     val albumArtTargetSizePx = with(LocalDensity.current) { albumArtSize.roundToPx() }
     val motion = LocalGlassMotion.current
     val isHighlighted = isCurrentSong && !isLoading
-    val transition = updateTransition(
-        targetState = EnhancedSongAnimationTarget(
-            isHighlighted = isHighlighted,
-            isSelected = isSelected
-        ),
-        label = "EnhancedSongListItemTransition"
+    val highlightProgress by animateFloatAsState(
+        targetValue = if (isHighlighted) 1f else 0f,
+        animationSpec = motion.spec(GlassMotionSpecs.StandardFloat),
+        label = "highlightProgress",
     )
-
-    // Share one transition across the item and derive the visual properties from a
-    // couple of progress values instead of animating each color/radius independently.
-    val highlightProgress by transition.animateFloat(
-        transitionSpec = { motion.spec(GlassMotionSpecs.StandardFloat) },
-        label = "highlightProgress"
-    ) { state ->
-        if (state.isHighlighted) 1f else 0f
+    val selectionVisualProgress by animateFloatAsState(
+        targetValue = if (isSelected) 1f else 0f,
+        animationSpec = motion.spec(GlassMotionSpecs.FastFloat),
+        label = "selectionVisualProgress",
+    )
+    val selectionScale = if (selectionVisualProgress > 0.001f) {
+        lerpFloat(1f, 0.98f, selectionVisualProgress)
+    } else {
+        1f
     }
-    val selectionVisualProgress by transition.animateFloat(
-        transitionSpec = { motion.spec(GlassMotionSpecs.FastFloat) },
-        label = "selectionVisualProgress"
-    ) { state ->
-        if (state.isSelected) 1f else 0f
-    }
-    val selectionScaleProgress by transition.animateFloat(
-        transitionSpec = { motion.spec(GlassMotionSprings.snappy()) },
-        label = "selectionScaleProgress"
-    ) { state ->
-        if (state.isSelected) 1f else 0f
-    }
-
-    val animatedCornerRadius = lerpDp(if (compact) 16.dp else 22.dp, 50.dp, highlightProgress)
-    val animatedAlbumCornerRadius = lerpDp(10.dp, 50.dp, highlightProgress)
-    val selectionScale = lerpFloat(1f, 0.98f, selectionScaleProgress)
     val selectionBorderWidth = lerpDp(0.dp, 2.5.dp, selectionVisualProgress)
 
-    val surfaceShape = remember(animatedCornerRadius, customShape, isHighlighted) {
-        if (customShape != null && !isHighlighted) {
-            customShape
-        } else {
-            RoundedCornerShape(animatedCornerRadius)
+    val restRowShape = customShape ?: if (compact) CompactSongRowShape else RegularSongRowShape
+    val surfaceShape = when {
+        highlightProgress <= 0.001f -> restRowShape
+        highlightProgress >= 0.999f -> HighlightedSongRowShape
+        else -> {
+            val animatedCornerRadius = lerpDp(if (compact) 16.dp else 22.dp, 50.dp, highlightProgress)
+            remember(animatedCornerRadius) { RoundedCornerShape(animatedCornerRadius) }
         }
     }
 
-    val albumShape = remember(animatedAlbumCornerRadius) {
-        RoundedCornerShape(animatedAlbumCornerRadius)
+    val albumShape = when {
+        highlightProgress <= 0.001f -> DefaultAlbumThumbShape
+        highlightProgress >= 0.999f -> CircleShape
+        else -> {
+            val animatedAlbumCornerRadius = lerpDp(10.dp, 50.dp, highlightProgress)
+            remember(animatedAlbumCornerRadius) { RoundedCornerShape(animatedAlbumCornerRadius) }
+        }
     }
 
     val colors = MaterialTheme.colorScheme
@@ -363,7 +348,7 @@ fun EnhancedSongListItem(
         Surface(
             modifier = Modifier
                 .fillMaxWidth()
-                .scale(selectionScale)
+                .then(if (selectionScale != 1f) Modifier.scale(selectionScale) else Modifier)
                 .clip(surfaceShape)
                 .then(
                     if (showSelectionDecoration) {

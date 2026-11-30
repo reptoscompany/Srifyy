@@ -98,19 +98,27 @@ internal class AppUpdater private constructor(context: Context) {
     private var job: Job? = null
     private val activeCall = AtomicReference<Call?>()
     @Volatile private var sessionDismissedTag: String? = null
+    @Volatile private var launchChecked: Boolean = false
     private val directory get() = File(app.cacheDir, "updates").apply { mkdirs() }
 
     init {
         cleanObsoleteUpdates()
     }
 
-    fun check(manual: Boolean = false) {
+    /** Runs once when the app opens: checks GitHub without auto-downloading or auto-installing. */
+    fun checkOnOpen() {
+        val firstOpenCheck = !launchChecked
+        launchChecked = true
+        check(manual = false, onAppOpen = firstOpenCheck)
+    }
+
+    fun check(manual: Boolean = false, onAppOpen: Boolean = false) {
         if (job?.isActive == true || (!manual && mutable.value != UpdateState.Idle)) return
         val now = System.currentTimeMillis()
         val needsUpgradeNotes = preferences.getString(KEY_SEEN_VERSION, null).let {
             it != null && it != BuildConfig.VERSION_NAME
         }
-        if (!manual && !needsUpgradeNotes && !UpdateReminder.shouldAutoCheck(summaryMutable.value.lastCheckedAtMs, now)) {
+        if (!manual && !onAppOpen && !needsUpgradeNotes && !UpdateReminder.shouldAutoCheck(summaryMutable.value.lastCheckedAtMs, now)) {
             return
         }
         if (!NetworkMonitor.online.value) {
@@ -144,13 +152,17 @@ internal class AppUpdater private constructor(context: Context) {
                         latestRelease = release,
                         errorReason = null,
                     )
-                    val due = UpdateReminder.shouldOfferAutomatically(
-                        release = release,
-                        dismissedTag = preferences.getString(KEY_DISMISSED_VERSION, null),
-                        dismissedAt = preferences.getLong(KEY_DISMISSED_AT, 0L),
-                        sessionDismissedTag = sessionDismissedTag,
-                        nowMs = checkedAt,
-                    )
+                    val due = if (onAppOpen) {
+                        sessionDismissedTag != release.tag
+                    } else {
+                        UpdateReminder.shouldOfferAutomatically(
+                            release = release,
+                            dismissedTag = preferences.getString(KEY_DISMISSED_VERSION, null),
+                            dismissedAt = preferences.getLong(KEY_DISMISSED_AT, 0L),
+                            sessionDismissedTag = sessionDismissedTag,
+                            nowMs = checkedAt,
+                        )
+                    }
                     if (manual || due) {
                         mutable.value = UpdateState.Available(release)
                     } else {

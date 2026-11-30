@@ -3,6 +3,7 @@ package fr.spotifeur.data.auth
 import android.app.Activity
 import android.content.Context
 import android.content.ContextWrapper
+import android.util.Log
 import androidx.credentials.ClearCredentialStateRequest
 import androidx.credentials.CredentialManager
 import androidx.credentials.CustomCredential
@@ -42,6 +43,7 @@ internal sealed interface NativeGoogleAuthOutcome {
     data object MissingConfig : NativeGoogleAuthOutcome
     data object NoGoogleAccount : NativeGoogleAuthOutcome
     data class TokenValidationFailed(val reason: GoogleTokenErrorReason) : NativeGoogleAuthOutcome
+    data class DeveloperConfigurationError(val detail: String?) : NativeGoogleAuthOutcome
     data class Error(val detail: String?) : NativeGoogleAuthOutcome
 }
 
@@ -100,10 +102,33 @@ internal object NativeGoogleAuth {
         is GetCredentialProviderConfigurationException,
         is GetCredentialUnsupportedException, -> NativeGoogleAuthOutcome.Error("Google Credential Manager is unavailable on this device.")
         is GoogleIdTokenParsingException -> NativeGoogleAuthOutcome.TokenValidationFailed(GoogleTokenErrorReason.MALFORMED_TOKEN)
-        is GetCredentialException -> NativeGoogleAuthOutcome.Error(
-            failure.errorMessage?.toString()?.takeIf(String::isNotBlank),
-        )
+        is GetCredentialException -> {
+            val message = failure.errorMessage?.toString()?.takeIf(String::isNotBlank)
+            if (message != null && message.contains("28444")) {
+                NativeGoogleAuthOutcome.DeveloperConfigurationError(message)
+            } else {
+                NativeGoogleAuthOutcome.Error(message)
+            }
+        }
         else -> NativeGoogleAuthOutcome.Error(null)
+    }
+
+    private fun logCredentialFailure(stage: String, failure: Throwable) {
+        val credEx = failure as? GetCredentialException
+        val message = credEx?.errorMessage?.toString() ?: failure.message
+        val gmsStatus = message?.let { Regex("\\b(28444|\\d{4,5})\\b").find(it)?.groupValues?.get(1) }
+        val summary = buildString {
+            append("stage=").append(stage)
+            append(" class=").append(failure.javaClass.name)
+            credEx?.type?.let { append(" type=").append(it) }
+            gmsStatus?.let { append(" status=").append(it) }
+            message?.let { append(" msg=").append(it.take(160)) }
+            failure.cause?.let { cause ->
+                append(" cause=").append(cause.javaClass.name)
+            }
+        }
+        DiagnosticLog.record("google-auth", summary)
+        Log.e("SpotifeurGoogleAuth", summary, failure)
     }
 
     suspend fun signIn(
@@ -174,7 +199,7 @@ internal object NativeGoogleAuth {
                 } catch (cancelled: CancellationException) {
                     throw cancelled
                 } catch (fallbackFailure: Throwable) {
-                    DiagnosticLog.record("google-auth", "fallback failed=${fallbackFailure.javaClass.simpleName}")
+                    logCredentialFailure("fallback", fallbackFailure)
                     classifyException(fallbackFailure)
                 }
             } else {
@@ -182,7 +207,7 @@ internal object NativeGoogleAuth {
                 NativeGoogleAuthOutcome.NoGoogleAccount
             }
         } catch (failure: Throwable) {
-            DiagnosticLog.record("google-auth", "sign-in failed=${failure.javaClass.simpleName}")
+            logCredentialFailure("initial", failure)
             classifyException(failure)
         }
     }
@@ -208,6 +233,7 @@ internal object NativeGoogleAuth {
         NativeGoogleAuthOutcome.MissingConfig -> context.getString(R.string.google_auth_missing_config)
         NativeGoogleAuthOutcome.NoGoogleAccount -> context.getString(R.string.google_auth_no_accounts)
         is NativeGoogleAuthOutcome.TokenValidationFailed -> context.getString(R.string.google_auth_token_invalid)
+        is NativeGoogleAuthOutcome.DeveloperConfigurationError -> context.getString(R.string.google_auth_developer_error)
         is NativeGoogleAuthOutcome.Error -> outcome.detail ?: context.getString(R.string.google_auth_failed)
     }
 }

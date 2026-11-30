@@ -82,17 +82,18 @@ fun GlassTopBar(
     val blurEnabled = rememberGlassBlurEnabled()
     val topAlpha = if (isScrolled) if (blurEnabled) 0.88f else 0.96f else 0.72f
     val bottomAlpha = if (isScrolled) if (blurEnabled) 0.68f else 0.86f else 0.0f
+    val topBarBrush = remember(topAlpha, bottomAlpha) {
+        Brush.verticalGradient(
+            0.0f to GlassTokens.CanvasBlack.copy(alpha = topAlpha),
+            0.75f to Color(0xFF0A0910).copy(alpha = bottomAlpha),
+            1.0f to Color.Transparent,
+        )
+    }
 
     Box(
         modifier = modifier
             .fillMaxWidth()
-            .background(
-                Brush.verticalGradient(
-                    0.0f to GlassTokens.CanvasBlack.copy(alpha = topAlpha),
-                    0.75f to Color(0xFF0A0910).copy(alpha = bottomAlpha),
-                    1.0f to Color.Transparent,
-                )
-            )
+            .background(topBarBrush)
             .padding(top = statusBarTop, start = GlassSpacing.md, end = GlassSpacing.md)
             .height(height),
     ) {
@@ -406,6 +407,14 @@ fun GlassBottomSheet(
     }
 }
 
+private val GlassShimmerBrush = Brush.linearGradient(
+    colors = listOf(
+        Color.White.copy(alpha = 0.03f),
+        GlassTokens.VioletAccent.copy(alpha = 0.09f),
+        Color.White.copy(alpha = 0.02f),
+    )
+)
+
 /**
  * Lightweight static Liquid Glass placeholder skeleton replacing flat Material grey shimmers
  * without adding extra animation passes.
@@ -425,15 +434,7 @@ fun GlassShimmerBox(
         Box(
             Modifier
                 .fillMaxSize()
-                .background(
-                    Brush.linearGradient(
-                        colors = listOf(
-                            Color.White.copy(alpha = 0.03f),
-                            GlassTokens.VioletAccent.copy(alpha = 0.09f),
-                            Color.White.copy(alpha = 0.02f),
-                        )
-                    )
-                )
+                .background(GlassShimmerBrush)
         )
     }
 }
@@ -452,22 +453,16 @@ fun GlassEmptyState(
     onAction: (() -> Unit)? = null,
 ) {
     val blurEnabled = rememberGlassBlurEnabled()
-    val motion = LocalGlassMotion.current
-    val targetColor = when {
-        isError && blurEnabled -> GlassTokens.FillError
-        isError -> GlassTokens.FillErrorFallback
-        else -> Color.Transparent
+    val errorColor = if (isError) {
+        if (blurEnabled) GlassTokens.FillError else GlassTokens.FillErrorFallback
+    } else {
+        null
     }
-    val containerColor by animateColorAsState(
-        targetValue = targetColor,
-        animationSpec = motion.spec(GlassMotionSpecs.FastColor),
-        label = "glassEmptyStateContainer",
-    )
     GlassSurface(
         modifier = modifier.fillMaxWidth(),
         shape = GlassShapes.lg,
         tier = GlassTier.Standard,
-        containerColor = if (isError) containerColor else null,
+        containerColor = errorColor,
         borderBrush = if (isError) GlassTokens.ErrorBorderBrush else GlassTokens.SpecularBorderBrush,
     ) {
         Column(

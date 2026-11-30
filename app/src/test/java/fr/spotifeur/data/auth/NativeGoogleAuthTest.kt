@@ -65,6 +65,10 @@ class NativeGoogleAuthTest {
             NativeGoogleAuth.classifyException(GetCredentialCustomException("TYPE", "Play services temporary failure")),
         )
         assertEquals(
+            NativeGoogleAuthOutcome.DeveloperConfigurationError("[28444] Developer console is not set up correctly."),
+            NativeGoogleAuth.classifyException(GetCredentialCustomException("TYPE", "[28444] Developer console is not set up correctly.")),
+        )
+        assertEquals(
             NativeGoogleAuthOutcome.Error(null),
             NativeGoogleAuth.classifyException(IllegalStateException("unexpected")),
         )

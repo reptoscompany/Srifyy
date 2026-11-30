@@ -244,11 +244,19 @@ fun AlbumGridItemRedesigned(
     val glassFooterBase = remember(itemDesignColorScheme) {
         lerpColor(GlassTokens.CharcoalDeep, itemDesignColorScheme.primaryContainer, 0.28f)
     }
+    val footerScrimBrush = remember(glassFooterBase) {
+        Brush.verticalGradient(
+            colors = listOf(
+                Color.Transparent,
+                glassFooterBase.copy(alpha = 0.92f)
+            )
+        )
+    }
     val motion = LocalGlassMotion.current
     val cardShape = GlassShapes.md
     val selectionScale by animateFloatAsState(
-        targetValue = if (isSelected) 0.985f else 1f,
-        animationSpec = motion.spec(GlassMotionSprings.snappy()),
+        targetValue = if (isSelectionMode && isSelected) 0.985f else 1f,
+        animationSpec = motion.spec(GlassMotionSpecs.PressScale),
         label = "albumGridSelectionScale"
     )
 
@@ -308,7 +316,7 @@ fun AlbumGridItemRedesigned(
             onLongClick = onLongPress,
             modifier = Modifier
                 .fillMaxWidth()
-                .scale(selectionScale),
+                .then(if (selectionScale != 1f) Modifier.scale(selectionScale) else Modifier),
             shape = cardShape,
             tier = if (isSelected) GlassTier.Accent else GlassTier.Standard,
             borderWidth = if (isSelected) 1.5.dp else 1.dp,
@@ -322,7 +330,6 @@ fun AlbumGridItemRedesigned(
                     )
                 ) {
                     Box(contentAlignment = Alignment.BottomStart) {
-                        var isLoadingImage by remember { mutableStateOf(true) }
                         SmartImage(
                             model = album.albumArtUriString,
                             contentDescription = stringResource(R.string.common_album_art_for_title, album.title),
@@ -331,36 +338,12 @@ fun AlbumGridItemRedesigned(
                             modifier = Modifier
                                 .aspectRatio(3f / 2f)
                                 .fillMaxSize(),
-                            onState = { state ->
-                                isLoadingImage = state is AsyncImagePainter.State.Loading
-                            }
                         )
-                        androidx.compose.animation.AnimatedVisibility(
-                            visible = isLoadingImage,
-                            enter = fadeIn(motion.spec(GlassMotionSpecs.VeryFastFloat)),
-                            exit = fadeOut(motion.spec(GlassMotionSpecs.FastExitFloat)),
-                        ) {
-                            GlassShimmerBox(
-                                modifier = Modifier
-                                    .aspectRatio(3f / 2f)
-                                    .fillMaxSize(),
-                                shape = RoundedCornerShape(0.dp),
-                            )
-                        }
                         Box(
                             modifier = Modifier
                                 .fillMaxSize()
                                 .aspectRatio(3f / 2f)
-                                .background(
-                                    remember(glassFooterBase) {
-                                        Brush.verticalGradient(
-                                            colors = listOf(
-                                                Color.Transparent,
-                                                glassFooterBase.copy(alpha = 0.92f)
-                                            )
-                                        )
-                                    }
-                                )
+                                .background(footerScrimBrush)
                         )
                     }
                     Column(
@@ -482,13 +465,13 @@ fun ArtistListItem(
                         contentAlignment = Alignment.Center
                     ) {
                         if (!artist.effectiveImageUrl.isNullOrEmpty()) {
-                            AsyncImage(
-                                model = ImageRequest.Builder(LocalContext.current)
-                                    .data(artist.effectiveImageUrl)
-                                    .crossfade(crossfadeMillis)
-                                    .build(),
+                            SmartImage(
+                                model = artist.effectiveImageUrl,
                                 contentDescription = artist.name,
                                 contentScale = ContentScale.Crop,
+                                crossfadeDurationMillis = crossfadeMillis,
+                                targetSize = if (compact) SmartImageCompactListTargetSize else SmartImageListTargetSize,
+                                shape = CircleShape,
                                 modifier = Modifier.fillMaxSize()
                             )
                         } else {
@@ -561,13 +544,13 @@ fun ArtistListItem(
                         contentAlignment = Alignment.Center
                     ) {
                         if (!artist.effectiveImageUrl.isNullOrEmpty()) {
-                            AsyncImage(
-                                model = ImageRequest.Builder(LocalContext.current)
-                                    .data(artist.effectiveImageUrl)
-                                    .crossfade(crossfadeMillis)
-                                    .build(),
+                            SmartImage(
+                                model = artist.effectiveImageUrl,
                                 contentDescription = artist.name,
                                 contentScale = ContentScale.Crop,
+                                crossfadeDurationMillis = crossfadeMillis,
+                                targetSize = if (compact) SmartImageCompactListTargetSize else SmartImageListTargetSize,
+                                shape = CircleShape,
                                 modifier = Modifier.fillMaxSize()
                             )
                         } else {
@@ -614,21 +597,32 @@ fun AlbumListItem(
         } ?: currentMaterialColorScheme
     }
 
-    val gradientBaseColor = if (useGlass) {
-        lerpColor(GlassTokens.CharcoalDeep, itemDesignColorScheme.primaryContainer, 0.26f)
-    } else {
-        itemDesignColorScheme.primaryContainer
+    val gradientBaseColor = remember(useGlass, itemDesignColorScheme) {
+        if (useGlass) {
+            lerpColor(GlassTokens.CharcoalDeep, itemDesignColorScheme.primaryContainer, 0.26f)
+        } else {
+            itemDesignColorScheme.primaryContainer
+        }
+    }
+    val glassContentBg = remember(gradientBaseColor) { gradientBaseColor.copy(alpha = 0.88f) }
+    val horizontalFadeBrush = remember(useGlass, glassContentBg, gradientBaseColor) {
+        Brush.horizontalGradient(
+            colors = listOf(
+                Color.Transparent,
+                if (useGlass) glassContentBg else gradientBaseColor
+            )
+        )
     }
     val onGradientColor = if (useGlass) GlassTokens.TextPrimary else itemDesignColorScheme.onPrimaryContainer
     val motion = LocalGlassMotion.current
     val cardShape = if (useGlass) GlassShapes.md else RoundedCornerShape(16.dp)
     val selectionScale by animateFloatAsState(
-        targetValue = if (isSelected) 0.99f else 1f,
-        animationSpec = motion.spec(GlassMotionSprings.snappy()),
+        targetValue = if (isSelectionMode && isSelected) 0.99f else 1f,
+        animationSpec = motion.spec(GlassMotionSpecs.PressScale),
         label = "albumListSelectionScale"
     )
     val selectionBorderWidth by animateDpAsState(
-        targetValue = if (isSelected) 2.dp else 0.dp,
+        targetValue = if (isSelectionMode && isSelected) 2.dp else 0.dp,
         animationSpec = motion.spec(GlassMotionSpecs.FastDp),
         label = "albumListSelectionBorder"
     )
@@ -722,7 +716,7 @@ fun AlbumListItem(
             modifier = Modifier
                 .fillMaxWidth()
                 .height(if (LocalCompactLists.current) 62.dp else 88.dp)
-                .scale(selectionScale),
+                .then(if (selectionScale != 1f) Modifier.scale(selectionScale) else Modifier),
             shape = cardShape,
             tier = if (isSelected) GlassTier.Accent else GlassTier.Standard,
             borderWidth = if (isSelected) 1.5.dp else 1.dp,
@@ -735,45 +729,24 @@ fun AlbumListItem(
                             .aspectRatio(1f)
                             .fillMaxHeight()
                     ) {
-                        var isLoadingImage by remember { mutableStateOf(true) }
                         SmartImage(
                             model = album.albumArtUriString,
                             contentDescription = stringResource(R.string.common_album_art_for_title, album.title),
                             contentScale = ContentScale.Crop,
                             targetSize = Size(256, 256),
                             modifier = Modifier.fillMaxSize(),
-                            onState = { state ->
-                                isLoadingImage = state is AsyncImagePainter.State.Loading
-                            }
                         )
-                        androidx.compose.animation.AnimatedVisibility(
-                            visible = isLoadingImage,
-                            enter = fadeIn(motion.spec(GlassMotionSpecs.VeryFastFloat)),
-                            exit = fadeOut(motion.spec(GlassMotionSpecs.FastExitFloat)),
-                        ) {
-                            GlassShimmerBox(
-                                modifier = Modifier.fillMaxSize(),
-                                shape = RoundedCornerShape(0.dp),
-                            )
-                        }
                         Box(
                             modifier = Modifier
                                 .fillMaxSize()
-                                .background(
-                                    Brush.horizontalGradient(
-                                        colors = listOf(
-                                            Color.Transparent,
-                                            gradientBaseColor.copy(alpha = 0.88f)
-                                        )
-                                    )
-                                )
+                                .background(horizontalFadeBrush)
                         )
                     }
                     Box(
                         modifier = Modifier
                             .weight(1f)
                             .fillMaxHeight()
-                            .background(gradientBaseColor.copy(alpha = 0.88f))
+                            .background(glassContentBg)
                     ) {
                         Column(
                             modifier = Modifier
@@ -996,13 +969,12 @@ fun PlaylistItem(
 ) {
     val motion = LocalGlassMotion.current
     val selectionScale by animateFloatAsState(
-        targetValue = if (isSelected) 0.98f else 1f,
-        animationSpec = motion.spec(GlassMotionSprings.snappy()),
+        targetValue = if (isSelectionMode && isSelected) 0.98f else 1f,
+        animationSpec = motion.spec(GlassMotionSpecs.PressScale),
         label = "playlistSelectionScaleAnimation"
     )
 
     val compact = LocalCompactLists.current
-    val crossfadeMillis = motion.duration(GlassMotionDurations.Standard)
     val tier = when {
         isAddingToPlaylist -> GlassTier.Elevated
         isSelected -> GlassTier.Accent
@@ -1021,7 +993,7 @@ fun PlaylistItem(
         onLongClick = onLongPress,
         modifier = Modifier
             .fillMaxWidth()
-            .scale(selectionScale),
+            .then(if (selectionScale != 1f) Modifier.scale(selectionScale) else Modifier),
         shape = GlassShapes.md,
         tier = tier,
         borderWidth = if (isSelected && !isAddingToPlaylist) 1.5.dp else 1.dp,
@@ -1035,6 +1007,7 @@ fun PlaylistItem(
                 model = playlist.coverImageUri,
                 contentDescription = null,
                 shape = artShape,
+                targetSize = if (compact) SmartImageCompactListTargetSize else SmartImageListTargetSize,
                 modifier = Modifier
                     .size(if (compact) 42.dp else 62.dp)
                     .border(0.75.dp, GlassTokens.SubtleBorderBrush, artShape),

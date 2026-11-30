@@ -52,7 +52,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onStart() {
         super.onStart()
-        fr.spotifeur.update.AppUpdater.get(this).check()
+        fr.spotifeur.update.AppUpdater.get(this).checkOnOpen()
     }
 
     override fun onStop() {

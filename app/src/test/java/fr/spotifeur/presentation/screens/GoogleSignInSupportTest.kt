@@ -228,17 +228,16 @@ class GoogleSignInSupportTest {
     }
 
     @Test
-    fun startupAuthScreenRoutesBasedOnSpotifyGoogleYouTubeAndGuestSessions() {
-        // Neither provider signed in and not guest -> show first-launch provider screen
-        assertTrue(shouldShowStartupAuthScreen(spotifyEnabled = false, hasYouTubeSession = false, guest = false, spotifySignInRequested = false, hasGoogleAccount = false))
+    fun startupAuthScreenRoutesOnlyBetweenSpotifyYouTubeAndGuest() {
+        // Neither provider signed in and not guest -> show first-launch provider screen (Spotify + YouTube Music)
+        assertTrue(shouldShowStartupAuthScreen(spotifyEnabled = false, hasYouTubeSession = false, guest = false, spotifySignInRequested = false))
         // Any provider signed in or guest mode active -> skip login hub
-        assertFalse(shouldShowStartupAuthScreen(spotifyEnabled = true, hasYouTubeSession = false, guest = false, spotifySignInRequested = false, hasGoogleAccount = false))
-        assertFalse(shouldShowStartupAuthScreen(spotifyEnabled = false, hasYouTubeSession = true, guest = false, spotifySignInRequested = false, hasGoogleAccount = false))
-        assertFalse(shouldShowStartupAuthScreen(spotifyEnabled = false, hasYouTubeSession = false, guest = false, spotifySignInRequested = false, hasGoogleAccount = true))
-        assertFalse(shouldShowStartupAuthScreen(spotifyEnabled = false, hasYouTubeSession = false, guest = true, spotifySignInRequested = false, hasGoogleAccount = false))
-        // Explicit Settings "Sign in to Spotify" request opens Spotify auth even when Google or YouTube Music is active
-        assertTrue(shouldShowStartupAuthScreen(spotifyEnabled = false, hasYouTubeSession = false, guest = false, spotifySignInRequested = true, hasGoogleAccount = true))
+        assertFalse(shouldShowStartupAuthScreen(spotifyEnabled = true, hasYouTubeSession = false, guest = false, spotifySignInRequested = false))
+        assertFalse(shouldShowStartupAuthScreen(spotifyEnabled = false, hasYouTubeSession = true, guest = false, spotifySignInRequested = false))
+        assertFalse(shouldShowStartupAuthScreen(spotifyEnabled = false, hasYouTubeSession = false, guest = true, spotifySignInRequested = false))
+        // Explicit Settings "Sign in to Spotify" request opens Spotify auth even when YouTube Music is active
+        assertTrue(shouldShowStartupAuthScreen(spotifyEnabled = false, hasYouTubeSession = true, guest = false, spotifySignInRequested = true))
         // Once Spotify connects, do not show auth gate even if flag hadn't cleared yet
-        assertFalse(shouldShowStartupAuthScreen(spotifyEnabled = true, hasYouTubeSession = true, guest = false, spotifySignInRequested = true, hasGoogleAccount = true))
+        assertFalse(shouldShowStartupAuthScreen(spotifyEnabled = true, hasYouTubeSession = true, guest = false, spotifySignInRequested = true))
     }
 }

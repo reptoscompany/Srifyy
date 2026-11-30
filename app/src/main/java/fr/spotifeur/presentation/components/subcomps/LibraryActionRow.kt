@@ -60,6 +60,10 @@ import fr.spotifeur.ui.glass.glassPressScale
 
 val defaultShape = RoundedCornerShape(26.dp) // Fallback shape
 val genHeight = 42.dp
+private val ActionFullShape = RoundedCornerShape(26.dp)
+private val ActionSplitLeftShape = RoundedCornerShape(topStart = 26.dp, bottomStart = 26.dp, topEnd = 8.dp, bottomEnd = 8.dp)
+private val ActionSplitRightShape = RoundedCornerShape(topStart = 8.dp, bottomStart = 8.dp, topEnd = 26.dp, bottomEnd = 26.dp)
+private val ActionLocateShape = RoundedCornerShape(topStart = 26.dp, bottomStart = 26.dp, topEnd = 8.dp, bottomEnd = 8.dp)
 
 @Composable
 fun LibraryActionRow(
@@ -115,25 +119,22 @@ fun LibraryActionRow(
             if (isFolders) {
                 Spacer(Modifier.width(0.dp))
             } else {
-                val outerCorner = 26.dp
-                val innerCorner = 8.dp
-
                 val newButtonEndCorner by animateDpAsState(
-                    targetValue = if (shouldShowImport) innerCorner else outerCorner,
+                    targetValue = if (shouldShowImport) 8.dp else 26.dp,
                     animationSpec = motion.spec(GlassMotionSpecs.FastDp),
                     label = "NewButtonEndCorner"
                 )
-
-                val importButtonStartCorner by animateDpAsState(
-                    targetValue = innerCorner,
-                    animationSpec = motion.spec(GlassMotionSpecs.FastDp),
-                    label = "ImportButtonStartCorner"
-                )
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    val primaryShape = RoundedCornerShape(
-                        topStart = 26.dp, bottomStart = 26.dp,
-                        topEnd = newButtonEndCorner, bottomEnd = newButtonEndCorner
-                    )
+                    val primaryShape = when (newButtonEndCorner) {
+                        8.dp -> ActionSplitLeftShape
+                        26.dp -> ActionFullShape
+                        else -> remember(newButtonEndCorner) {
+                            RoundedCornerShape(
+                                topStart = 26.dp, bottomStart = 26.dp,
+                                topEnd = newButtonEndCorner, bottomEnd = newButtonEndCorner
+                            )
+                        }
+                    }
                     val accentedPrimary = isPlaylistTab || isShuffleEnabled
                     val icon = if (isPlaylistTab) Icons.AutoMirrored.Rounded.PlaylistAdd else Icons.Rounded.Shuffle
                     val text = if (isPlaylistTab) {
@@ -202,12 +203,7 @@ fun LibraryActionRow(
                             animationSpec = motion.spec(GlassMotionSprings.snappy())
                         )
                     ) {
-                        val importShape = RoundedCornerShape(
-                            topStart = importButtonStartCorner,
-                            bottomStart = importButtonStartCorner,
-                            topEnd = 26.dp,
-                            bottomEnd = 26.dp
-                        )
+                        val importShape = ActionSplitRightShape
                         Row(modifier = Modifier.height(genHeight), verticalAlignment = Alignment.CenterVertically) {
                             Spacer(modifier = Modifier.width(8.dp))
 

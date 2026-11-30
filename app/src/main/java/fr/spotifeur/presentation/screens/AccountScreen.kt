@@ -92,6 +92,7 @@ import fr.spotifeur.ui.theme.SpotifeurStatusBarStyle
 private enum class AuthEntryMode {
     LANDING,
     SPOTIFY,
+    YOUTUBE_MUSIC,
 }
 
 @Composable
@@ -112,8 +113,9 @@ fun AccountScreen(
             }
         )
     }
-    var googleSigningIn by remember { mutableStateOf(false) }
-    var googleStatus by remember { mutableStateOf<Pair<String, Boolean>?>(null) }
+    var youtubeBusy by remember { mutableStateOf(false) }
+    var youtubeStatus by remember { mutableStateOf<Pair<String, Boolean>?>(null) }
+    var youtubeInitialAccount by remember { mutableStateOf<GoogleAccountChoice?>(null) }
     var spotifyGoogle by remember { mutableStateOf(false) }
     var spotifyGoogleFailed by remember { mutableStateOf(false) }
 
@@ -121,6 +123,18 @@ fun AccountScreen(
         if (startWithSpotify || account.working || account.codeLength != null || account.error != null) {
             mode = AuthEntryMode.SPOTIFY
         }
+    }
+
+    if (mode == AuthEntryMode.YOUTUBE_MUSIC) {
+        GoogleSignInContent(
+            model = model,
+            initialAccount = youtubeInitialAccount,
+            startWithWebAuthorization = true,
+            autoLaunchPicker = false,
+            onFinished = { mode = AuthEntryMode.LANDING },
+            onClose = { mode = AuthEntryMode.LANDING },
+        )
+        return
     }
 
     if (spotifyGoogle) {
@@ -234,10 +248,10 @@ fun AccountScreen(
                                 GlassButton(
                                     onClick = {
                                         model.clearAccountError()
-                                        googleStatus = null
+                                        youtubeStatus = null
                                         mode = AuthEntryMode.SPOTIFY
                                     },
-                                    enabled = !googleSigningIn,
+                                    enabled = !youtubeBusy,
                                     modifier = Modifier
                                         .fillMaxWidth()
                                         .height(56.dp),
@@ -256,57 +270,64 @@ fun AccountScreen(
 
                                 GlassTonalButton(
                                     onClick = {
-                                        if (googleSigningIn) return@GlassTonalButton
+                                        if (youtubeBusy) return@GlassTonalButton
                                         model.clearAccountError()
-                                        googleStatus = null
-                                        googleSigningIn = true
+                                        youtubeStatus = null
+                                        youtubeBusy = true
                                         scope.launch {
                                             try {
                                                 when (val outcome = NativeGoogleAuth.signIn(ctx, GoogleSignInMode.DEFAULT)) {
                                                     is NativeGoogleAuthOutcome.Success -> {
-                                                        model.completeGoogleSignIn(outcome.session)
+                                                        youtubeInitialAccount = GoogleAccountChoice(
+                                                            email = outcome.session.email,
+                                                            displayName = outcome.session.displayName,
+                                                            photoUrl = outcome.session.photoUrl,
+                                                            fromCredentialManager = true,
+                                                        )
+                                                        mode = AuthEntryMode.YOUTUBE_MUSIC
                                                     }
-                                                    NativeGoogleAuthOutcome.Cancelled -> {
+                                                    NativeGoogleAuthOutcome.Cancelled -> Unit
+                                                    NativeGoogleAuthOutcome.Offline -> {
                                                         NativeGoogleAuth.formatOutcomeMessage(ctx, outcome)?.let {
-                                                            googleStatus = it to false
+                                                            youtubeStatus = it to true
                                                         }
                                                     }
                                                     else -> {
-                                                        NativeGoogleAuth.formatOutcomeMessage(ctx, outcome)?.let {
-                                                            googleStatus = it to true
-                                                        }
+                                                        // Fall back seamlessly to direct YouTube Music authorization when native picker keys/GMS are unavailable.
+                                                        youtubeInitialAccount = null
+                                                        mode = AuthEntryMode.YOUTUBE_MUSIC
                                                     }
                                                 }
                                             } finally {
-                                                googleSigningIn = false
+                                                youtubeBusy = false
                                             }
                                         }
                                     },
-                                    enabled = !googleSigningIn,
+                                    enabled = !youtubeBusy,
                                     modifier = Modifier
                                         .fillMaxWidth()
                                         .height(56.dp),
                                 ) {
-                                    if (googleSigningIn) {
+                                    if (youtubeBusy) {
                                         CircularProgressIndicator(
                                             modifier = Modifier.size(18.dp),
                                             strokeWidth = 2.dp,
                                             color = GlassTokens.VioletHighlight,
                                         )
                                         Text(
-                                            text = stringResource(R.string.google_auth_signing_in),
+                                            text = stringResource(R.string.youtube_connecting),
                                             maxLines = 1,
                                             overflow = TextOverflow.Ellipsis,
                                         )
                                     } else {
                                         Icon(
-                                            painter = painterResource(R.drawable.ic_google),
+                                            painter = painterResource(R.drawable.ic_source_youtube_music),
                                             contentDescription = null,
                                             modifier = Modifier.size(20.dp),
-                                            tint = Color.Unspecified,
+                                            tint = GlassTokens.VioletHighlight,
                                         )
                                         Text(
-                                            text = stringResource(R.string.login_continue_google),
+                                            text = stringResource(R.string.login_continue_youtube),
                                             maxLines = 1,
                                             overflow = TextOverflow.Ellipsis,
                                         )
@@ -315,13 +336,13 @@ fun AccountScreen(
 
                                 val landingMotion = LocalGlassMotion.current
                                 AnimatedVisibility(
-                                    visible = googleStatus != null,
+                                    visible = youtubeStatus != null,
                                     enter = fadeIn(landingMotion.spec(GlassMotionSpecs.FastFloat)) +
                                         expandVertically(animationSpec = landingMotion.spec(GlassMotionSprings.standard())),
                                     exit = fadeOut(landingMotion.spec(GlassMotionSpecs.FastExitFloat)) +
                                         shrinkVertically(animationSpec = landingMotion.spec(GlassMotionSprings.standard())),
                                 ) {
-                                    googleStatus?.let { (messageText, isError) ->
+                                    youtubeStatus?.let { (messageText, isError) ->
                                         GlassSurface(
                                             shape = GlassShapes.sm,
                                             tier = GlassTier.Subtle,
@@ -343,7 +364,7 @@ fun AccountScreen(
 
                         TextButton(
                             onClick = model::continueWithoutAccount,
-                            enabled = !googleSigningIn,
+                            enabled = !youtubeBusy,
                             modifier = Modifier.align(Alignment.CenterHorizontally),
                         ) {
                             Text(
@@ -355,6 +376,7 @@ fun AccountScreen(
                         Spacer(Modifier.height(16.dp))
                     }
 
+                    AuthEntryMode.YOUTUBE_MUSIC -> Unit
                     AuthEntryMode.SPOTIFY -> {
                         Row(
                             modifier = Modifier

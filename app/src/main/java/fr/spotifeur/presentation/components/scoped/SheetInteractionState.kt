@@ -131,34 +131,17 @@ private class PlayerSheetDynamicShape(
         layoutDirection: LayoutDirection,
         density: Density
     ): Outline {
-        val topRadius = topRadiusProvider().nonNegative()
-        val bottomRadius = bottomRadiusProvider().nonNegative()
-        if (topRadius <= 1.dp || bottomRadius <= 1.dp || !useSmoothShapeProvider()) {
-            val topRadiusPx = with(density) { topRadius.toPx() }
-            val bottomRadiusPx = with(density) { bottomRadius.toPx() }
-            return Outline.Rounded(
-                RoundRect(
-                    rect = Rect(0f, 0f, size.width, size.height),
-                    topLeft = CornerRadius(topRadiusPx, topRadiusPx),
-                    topRight = CornerRadius(topRadiusPx, topRadiusPx),
-                    bottomRight = CornerRadius(bottomRadiusPx, bottomRadiusPx),
-                    bottomLeft = CornerRadius(bottomRadiusPx, bottomRadiusPx)
-                )
+        val topRadiusPx = with(density) { topRadiusProvider().nonNegative().toPx() }
+        val bottomRadiusPx = with(density) { bottomRadiusProvider().nonNegative().toPx() }
+        return Outline.Rounded(
+            RoundRect(
+                rect = Rect(0f, 0f, size.width, size.height),
+                topLeft = CornerRadius(topRadiusPx, topRadiusPx),
+                topRight = CornerRadius(topRadiusPx, topRadiusPx),
+                bottomRight = CornerRadius(bottomRadiusPx, bottomRadiusPx),
+                bottomLeft = CornerRadius(bottomRadiusPx, bottomRadiusPx)
             )
-        }
-
-        val shape =
-            AbsoluteSmoothCornerShape(
-                cornerRadiusTL = topRadius,
-                smoothnessAsPercentBL = 60,
-                cornerRadiusTR = topRadius,
-                smoothnessAsPercentBR = 60,
-                cornerRadiusBR = bottomRadius,
-                smoothnessAsPercentTL = 60,
-                cornerRadiusBL = bottomRadius,
-                smoothnessAsPercentTR = 60
-            )
-        return shape.createOutline(size, layoutDirection, density)
+        )
     }
 }
 

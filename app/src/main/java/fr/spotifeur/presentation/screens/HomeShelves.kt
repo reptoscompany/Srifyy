@@ -32,6 +32,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
@@ -56,6 +57,8 @@ import fr.spotifeur.ui.glass.GlassTokens
 import fr.spotifeur.ui.glass.GlassTypography
 import fr.spotifeur.ui.glass.LocalGlassCapabilities
 import fr.spotifeur.ui.glass.glassDecorativeBlur
+
+private val HomeArtworkLargeTargetSize = Size(384, 384)
 
 @Composable
 internal fun HomeArtwork(
@@ -91,7 +94,7 @@ internal fun HomeArtwork(
                     contentDescription = item.title,
                     contentScale = ContentScale.Crop,
                     shape = shape,
-                    targetSize = if (compactTarget) SmartImageCompactListTargetSize else Size.ORIGINAL,
+                    targetSize = if (compactTarget) SmartImageCompactListTargetSize else HomeArtworkLargeTargetSize,
                     modifier = Modifier.fillMaxSize(),
                 )
             }
@@ -124,13 +127,14 @@ internal fun BoxScope.BlurredCover(
     val capabilities = LocalGlassCapabilities.current
     val blurAvailable = capabilities.blurEnabled && !disableBlur
     val useLiveBlur = blurAvailable && allowLiveBlur
+    val baseColor = if (blurAvailable) GlassTokens.CharcoalDeep else GlassTokens.FillStandardFallback
 
-    Box(
-        Modifier
-            .matchParentSize()
-            .background(if (blurAvailable) GlassTokens.CharcoalDeep else GlassTokens.FillStandardFallback)
-    )
     if (useLiveBlur && imageUrl != null) {
+        Box(
+            Modifier
+                .matchParentSize()
+                .background(baseColor)
+        )
         SmartImage(
             model = imageUrl,
             contentDescription = null,
@@ -145,6 +149,14 @@ internal fun BoxScope.BlurredCover(
                     alpha = 0.88f
                 }
                 .glassDecorativeBlur(radius = 36.dp, enabled = true),
+        )
+        Box(
+            Modifier
+                .matchParentSize()
+                .drawBehind {
+                    drawRect(GlassTokens.BlurredCoverVeil)
+                    drawRect(GlassTokens.SpecularSheenBrush)
+                }
         )
     } else if (imageUrl != null && ui != null) {
         val scheme by remember(imageUrl, ui) {
@@ -167,13 +179,25 @@ internal fun BoxScope.BlurredCover(
         Box(
             Modifier
                 .matchParentSize()
-                .background(coverGradientBrush)
+                .drawBehind {
+                    drawRect(baseColor)
+                    drawRect(coverGradientBrush)
+                    drawRect(GlassTokens.BlurredCoverVeil)
+                    drawRect(GlassTokens.SpecularSheenBrush)
+                }
         )
     } else {
-        Box(Modifier.matchParentSize().background(GlassTokens.ArtFallbackBrush))
+        Box(
+            Modifier
+                .matchParentSize()
+                .drawBehind {
+                    drawRect(baseColor)
+                    drawRect(GlassTokens.ArtFallbackBrush)
+                    drawRect(GlassTokens.BlurredCoverVeil)
+                    drawRect(GlassTokens.SpecularSheenBrush)
+                }
+        )
     }
-    Box(Modifier.matchParentSize().background(GlassTokens.BlurredCoverVeil))
-    Box(Modifier.matchParentSize().background(GlassTokens.SpecularSheenBrush))
 }
 
 @Composable

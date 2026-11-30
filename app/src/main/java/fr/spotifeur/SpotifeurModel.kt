@@ -222,7 +222,6 @@ class SpotifeurModel(private val app: Application) : AndroidViewModel(app) {
     // YouTube Music account ----------------------------------------------------------------------
 
     val youTubeAccount = YouTubeAccount.info
-    val googleAccount = fr.spotifeur.data.auth.GoogleAccountStore.session
     private val mutableYouTubePlaylists = MutableStateFlow(decodePins(preferences.getString(KEY_YOUTUBE_PLAYLISTS, null)))
     /** The Google account's YouTube Music playlists, as last read; kept on the device between starts. */
     val youTubePlaylists = mutableYouTubePlaylists.asStateFlow()
@@ -235,30 +234,14 @@ class SpotifeurModel(private val app: Application) : AndroidViewModel(app) {
     private val youTubeRows = HashMap<String, YouTubeAccountPlaylist>()
     private var youTubeJob: Job? = null
 
-    /** Marks the native Credential Manager Google sign-in as active without creating YouTube Music web cookies. */
-    fun completeGoogleSignIn(session: fr.spotifeur.data.auth.GoogleAccountSession) {
-        mutableSpotifySignInRequested.value = false
-        preferences.edit { putBoolean(KEY_GUEST, false) }
-        mutableGuest.value = false
-        if (remote == null && mutableLibrary.value.content == null) {
-            installLibrary(emptyLibrary(), false)
-        }
-        search(discovery.value.query)
-        mutableMessage.value = app.getString(fr.spotifeur.R.string.google_auth_welcome, session.preferredLabel)
-    }
-
-    /** Clears the Credential Manager Google session stored on this device. */
-    fun signOutGoogleIdentity() {
-        viewModelScope.launch {
-            fr.spotifeur.data.auth.NativeGoogleAuth.signOut(app)
-        }
-    }
-
     /** Checks the cookies of Google's sign-in page, keeps them, then reads the library. */
     suspend fun connectGoogle(cookie: String, visitorData: String?, dataSyncId: String?): YouTubeAccountInfo {
         val info = withContext(Dispatchers.IO) { YouTubeAccount.connect(cookie, visitorData, dataSyncId) }
         // The cookies are now kept encrypted: the WebView's own copy is removed.
         runCatching { android.webkit.CookieManager.getInstance().apply { removeAllCookies(null); flush() } }
+        mutableSpotifySignInRequested.value = false
+        preferences.edit { putBoolean(KEY_GUEST, false) }
+        mutableGuest.value = false
         if (remote == null && mutableLibrary.value.content == null) {
             installLibrary(emptyLibrary(), false)
         }
@@ -267,10 +250,11 @@ class SpotifeurModel(private val app: Application) : AndroidViewModel(app) {
         return info
     }
 
-    /** Forgets the Google account on this device. Its playlists stay on YouTube Music. */
+    /** Forgets the YouTube Music account and Credential Manager session on this device. */
     fun disconnectGoogle() {
         youTubeJob?.cancel()
         YouTubeAccount.clear()
+        viewModelScope.launch { fr.spotifeur.data.auth.NativeGoogleAuth.signOut(app) }
         runCatching { android.webkit.CookieManager.getInstance().apply { removeAllCookies(null); flush() } }
         val ids = mutableYouTubePlaylists.value.map(Music::id).toSet()
         ids.forEach { detailJobs.remove(it)?.cancel() }
@@ -506,7 +490,7 @@ class SpotifeurModel(private val app: Application) : AndroidViewModel(app) {
     }
 
     init {
-        if (mutableGuest.value || YouTubeAccount.signedIn || fr.spotifeur.data.auth.GoogleAccountStore.signedIn) {
+        if (mutableGuest.value || YouTubeAccount.signedIn) {
             installLibrary(emptyLibrary(), false)
         }
         viewModelScope.launch {
@@ -1351,7 +1335,7 @@ class SpotifeurModel(private val app: Application) : AndroidViewModel(app) {
         catalog = null; collections = null; radio = null; lyrics = null
         mutableDetails.value = emptyMap()
         savedIds.value = emptySet(); mutableRecent.value = emptyList()
-        if (mutableGuest.value || YouTubeAccount.signedIn || fr.spotifeur.data.auth.GoogleAccountStore.signedIn) {
+        if (mutableGuest.value || YouTubeAccount.signedIn) {
             installLibrary(emptyLibrary(), false)
         } else {
             mutableLibrary.value = LibraryUi()

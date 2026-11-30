@@ -1501,20 +1501,15 @@ fun LyricLineRow(
         label = "lineAlpha"
     )
 
-    // Blur Effect
-    val targetBlur = if (useAnimatedLyrics && !motion.reducedMotion && animatedLyricsBlurEnabled && distanceFromCurrent > 0) {
-        (distanceFromCurrent * animatedLyricsBlurStrength).coerceAtMost(10f).dp
+    // Blur Effect: cap live RenderEffect blur to nearby visible lines so off-focus lyrics rely on alpha attenuation.
+    val blurRadius = if (
+        useAnimatedLyrics &&
+        !motion.reducedMotion &&
+        animatedLyricsBlurEnabled &&
+        distanceFromCurrent in 1..2
+    ) {
+        (distanceFromCurrent * animatedLyricsBlurStrength).coerceAtMost(4f).dp
     } else 0.dp
-
-    val blurRadius by animateDpAsState(
-        targetValue = targetBlur,
-        animationSpec = if (useAnimatedLyrics) {
-            motion.spec(GlassMotionSpecs.SmoothDp)
-        } else {
-            motion.spec(GlassMotionSpecs.FastDp)
-        },
-        label = "lineBlur"
-    )
 
     // Animated mode: apply graphicsLayer for scale/alpha transforms
     val baseModifier = if (useAnimatedLyrics && !immersiveMode) {

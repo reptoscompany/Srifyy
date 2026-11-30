@@ -1,6 +1,7 @@
 package fr.spotifeur.ui.glass
 
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Immutable
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -14,7 +15,6 @@ import androidx.compose.ui.unit.sp
 import fr.spotifeur.ui.theme.BrandPurpleDark
 import fr.spotifeur.ui.theme.BrandPurplePrimary
 import fr.spotifeur.ui.theme.GoogleSansRounded
-import racra.compose.smooth_corner_rect_library.AbsoluteSmoothCornerShape
 
 enum class GlassTier {
     Subtle,
@@ -156,37 +156,23 @@ object GlassTokens {
     }
 }
 
-private fun smoothSquircle(radius: Dp): Shape = AbsoluteSmoothCornerShape(
-    cornerRadiusTL = radius,
-    cornerRadiusTR = radius,
-    cornerRadiusBL = radius,
-    cornerRadiusBR = radius,
-    smoothnessAsPercentTL = 60,
-    smoothnessAsPercentTR = 60,
-    smoothnessAsPercentBL = 60,
-    smoothnessAsPercentBR = 60,
-)
-
 /**
- * Standardized smooth corner shapes matching SRIFYY's squircle geometry.
+ * Standardized rounded corner shapes mapped directly to Skia's hardware-accelerated Outline.Rounded
+ * path so scrolling cards, lists, and sheets avoid CPU path tessellation.
  */
 @Immutable
 object GlassShapes {
-    val xs: Shape = smoothSquircle(12.dp)
-    val sm: Shape = smoothSquircle(16.dp)
-    val md: Shape = smoothSquircle(22.dp)
-    val lg: Shape = smoothSquircle(26.dp)
-    val xl: Shape = smoothSquircle(28.dp)
+    val xs: Shape = RoundedCornerShape(12.dp)
+    val sm: Shape = RoundedCornerShape(16.dp)
+    val md: Shape = RoundedCornerShape(22.dp)
+    val lg: Shape = RoundedCornerShape(26.dp)
+    val xl: Shape = RoundedCornerShape(28.dp)
     val pill: Shape = CircleShape
-    val sheetTop: Shape = AbsoluteSmoothCornerShape(
-        cornerRadiusTL = 28.dp,
-        cornerRadiusTR = 28.dp,
-        cornerRadiusBL = 0.dp,
-        cornerRadiusBR = 0.dp,
-        smoothnessAsPercentTL = 60,
-        smoothnessAsPercentTR = 60,
-        smoothnessAsPercentBL = 0,
-        smoothnessAsPercentBR = 0,
+    val sheetTop: Shape = RoundedCornerShape(
+        topStart = 28.dp,
+        topEnd = 28.dp,
+        bottomEnd = 0.dp,
+        bottomStart = 0.dp,
     )
 }
 

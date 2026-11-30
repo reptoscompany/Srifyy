@@ -207,6 +207,13 @@ import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import kotlin.math.abs
 
+private val QueueFabOverlayBrush = Brush.verticalGradient(
+    listOf(
+        Color.Transparent,
+        GlassTokens.CanvasBlack,
+    )
+)
+
 private data class QueueUndoBarProjection(
     val isVisible: Boolean = false,
     val removedSongTitle: String = ""
@@ -1082,14 +1089,7 @@ fun QueueBottomSheet(
                     Box(
                         modifier = Modifier
                             .fillMaxSize()
-                            .background(
-                                brush = Brush.verticalGradient(
-                                    listOf(
-                                        Color.Transparent,
-                                        GlassTokens.CanvasBlack
-                                    )
-                                )
-                            )
+                            .background(brush = QueueFabOverlayBrush)
                             .clickable {
                                 isFabExpanded = !isFabExpanded
                             }

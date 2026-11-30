@@ -73,9 +73,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.net.toUri
-import androidx.credentials.CredentialManager
-import androidx.credentials.CustomCredential
-import androidx.credentials.GetCredentialRequest
 import androidx.credentials.exceptions.GetCredentialCancellationException
 import androidx.credentials.exceptions.GetCredentialException
 import androidx.credentials.exceptions.GetCredentialProviderConfigurationException
@@ -83,12 +80,12 @@ import androidx.credentials.exceptions.GetCredentialUnsupportedException
 import androidx.credentials.exceptions.NoCredentialException
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.NavHostController
-import com.google.android.libraries.identity.googleid.GetSignInWithGoogleOption
-import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential
-import com.google.android.libraries.identity.googleid.GoogleIdTokenParsingException
 import fr.spotifeur.BuildConfig
 import fr.spotifeur.R
 import fr.spotifeur.SpotifeurModel
+import fr.spotifeur.data.auth.GoogleSignInMode
+import fr.spotifeur.data.auth.NativeGoogleAuth
+import fr.spotifeur.data.auth.NativeGoogleAuthOutcome
 import fr.spotifeur.data.diagnostics.DiagnosticLog
 import fr.spotifeur.data.youtube.YouTubeAuthRequired
 import fr.spotifeur.data.youtube.YouTubeFailure
@@ -117,7 +114,6 @@ import org.json.JSONTokener
 import java.io.IOException
 import java.net.URLEncoder
 import java.nio.charset.StandardCharsets
-import java.util.UUID
 import kotlin.coroutines.resume
 
 /** Google's sign-in page, then music.youtube.com: the cookies it leaves open the account's playlists. */
@@ -373,6 +369,8 @@ fun GoogleSignInScreen(model: SpotifeurModel, navController: NavHostController) 
 @Composable
 internal fun GoogleSignInContent(
     model: SpotifeurModel,
+    initialAccount: GoogleAccountChoice? = null,
+    startWithWebAuthorization: Boolean = false,
     autoLaunchPicker: Boolean = true,
     onFinished: () -> Unit,
     onClose: () -> Unit,
@@ -385,8 +383,16 @@ internal fun GoogleSignInContent(
     val pickerUnavailable = stringResource(R.string.google_picker_unavailable)
     val pickerFailed = stringResource(R.string.google_picker_failed)
 
-    var step by remember { mutableStateOf<GoogleSignInStep>(GoogleSignInStep.AccountPickerLanding) }
-    var nextSessionId by remember { mutableIntStateOf(1) }
+    var step by remember(initialAccount, startWithWebAuthorization) {
+        mutableStateOf<GoogleSignInStep>(
+            if (initialAccount != null || startWithWebAuthorization) {
+                GoogleSignInStep.WebSessionAuthorization(selectedAccount = initialAccount, sessionId = 1)
+            } else {
+                GoogleSignInStep.AccountPickerLanding
+            }
+        )
+    }
+    var nextSessionId by remember { mutableIntStateOf(if (step is GoogleSignInStep.WebSessionAuthorization) 2 else 1) }
     var pickingAccount by remember { mutableStateOf(false) }
     var autoLaunched by remember { mutableStateOf(false) }
     var checking by remember { mutableStateOf(false) }
@@ -416,14 +422,16 @@ internal fun GoogleSignInContent(
         if (account != null) {
             DiagnosticLog.record("youtube-account", "native account chooser selected account=${account.email.substringAfter('@', "google")}")
             openAuthorizationStep(account)
-        } else if (result.resultCode != Activity.RESULT_CANCELED) {
-            error = pickerFailed
+        } else if (result.resultCode == Activity.RESULT_CANCELED) {
+            if (step is GoogleSignInStep.AccountPickerLanding && autoLaunchPicker) {
+                onClose()
+            }
+        } else {
+            openAuthorizationStep(null)
         }
     }
 
     fun launchSystemGoogleAccountChooser() {
-        pickingAccount = true
-        error = null
         val launchResult = runCatching {
             systemAccountChooserLauncher.launch(createGoogleAccountChooserIntent())
         }
@@ -431,81 +439,49 @@ internal fun GoogleSignInContent(
             pickingAccount = false
             val throwable = launchResult.exceptionOrNull()
             DiagnosticLog.record("youtube-account", "system account chooser failed=${throwable?.javaClass?.simpleName}")
-            error = if (throwable is ActivityNotFoundException) pickerUnavailable else pickerFailed
+            openAuthorizationStep(null)
         }
     }
 
-    fun launchGoogleAccountPicker() {
+    fun launchGoogleAccountPicker(
+        mode: GoogleSignInMode = GoogleSignInMode.DEFAULT,
+        closeOnCancel: Boolean = false,
+    ) {
         if (pickingAccount || checking) return
+        pickingAccount = true
         error = null
-        val configuredClientId = normalizeGoogleWebClientId(BuildConfig.GOOGLE_WEB_CLIENT_ID)
-        if (resolveGooglePickerStrategy(configuredClientId) == GooglePickerStrategy.ANDROID_ACCOUNT_CHOOSER) {
+        val strategy = resolveGooglePickerStrategy(BuildConfig.GOOGLE_WEB_CLIENT_ID)
+        if (strategy == GooglePickerStrategy.ANDROID_ACCOUNT_CHOOSER) {
             launchSystemGoogleAccountChooser()
             return
         }
-
-        val webClientId = configuredClientId ?: return
-        pickingAccount = true
         scope.launch {
-            try {
-                val credentialManager = CredentialManager.create(activityContext)
-                val googleOption = GetSignInWithGoogleOption.Builder(webClientId)
-                    .setNonce(UUID.randomUUID().toString())
-                    .build()
-                val request = GetCredentialRequest.Builder()
-                    .addCredentialOption(googleOption)
-                    .build()
-                val result = credentialManager.getCredential(
-                    context = activityContext,
-                    request = request,
-                )
-                pickingAccount = false
-                val credential = result.credential
-                if (credential is CustomCredential && credential.type == GoogleIdTokenCredential.TYPE_GOOGLE_ID_TOKEN_CREDENTIAL) {
-                    val googleCredential = GoogleIdTokenCredential.createFrom(credential.data)
-                    val email = googleCredential.id.trim()
-                    if (email.isBlank()) {
-                        error = pickerFailed
-                        return@launch
-                    }
-                    // Credential Manager yields an OIDC ID token, not music.youtube.com cookies.
-                    // Proceed into YouTube Music web session authorization pre-guided to the chosen account.
+            val outcome = NativeGoogleAuth.signIn(activityContext, mode)
+            when (outcome) {
+                is NativeGoogleAuthOutcome.Success -> {
+                    pickingAccount = false
+                    DiagnosticLog.record("youtube-account", "credential manager selected account=${outcome.session.email.substringAfter('@', "google")}")
                     openAuthorizationStep(
                         GoogleAccountChoice(
-                            email = email,
-                            displayName = googleCredential.displayName,
-                            photoUrl = googleCredential.profilePictureUri?.toString(),
+                            email = outcome.session.email,
+                            displayName = outcome.session.displayName,
+                            photoUrl = outcome.session.photoUrl,
                             fromCredentialManager = true,
                         )
                     )
-                } else {
-                    DiagnosticLog.record("youtube-account", "unexpected credential type=${credential.type}")
-                    error = pickerFailed
                 }
-            } catch (cancelled: CancellationException) {
-                pickingAccount = false
-                throw cancelled
-            } catch (parsing: GoogleIdTokenParsingException) {
-                pickingAccount = false
-                DiagnosticLog.record("youtube-account", "google id parsing failed=${parsing.javaClass.simpleName}")
-                error = pickerFailed
-            } catch (failure: GetCredentialException) {
-                pickingAccount = false
-                when (val outcome = classifyCredentialFailure(failure, pickerNoAccounts, pickerFailed)) {
-                    CredentialFailureOutcome.Cancelled -> Unit
-                    is CredentialFailureOutcome.FallbackToSystemChooser -> {
-                        DiagnosticLog.record("youtube-account", "credential manager fallback=${outcome.reason}")
-                        launchSystemGoogleAccountChooser()
-                    }
-                    is CredentialFailureOutcome.ShowError -> {
-                        DiagnosticLog.record("youtube-account", "credential manager error=${failure.javaClass.simpleName}")
-                        error = outcome.message
-                    }
+                NativeGoogleAuthOutcome.Cancelled -> {
+                    pickingAccount = false
+                    if (closeOnCancel) onClose()
                 }
-            } catch (unexpected: Exception) {
-                pickingAccount = false
-                DiagnosticLog.record("youtube-account", "account picker error=${unexpected.javaClass.simpleName}")
-                error = pickerFailed
+                NativeGoogleAuthOutcome.Offline -> {
+                    pickingAccount = false
+                    error = NativeGoogleAuth.formatOutcomeMessage(context, outcome)
+                }
+                else -> {
+                    // Fallback seamlessly to system account chooser / direct web auth when Credential Manager cannot supply an ID token.
+                    launchSystemGoogleAccountChooser()
+                }
             }
         }
     }
@@ -536,7 +512,7 @@ internal fun GoogleSignInContent(
     LaunchedEffect(autoLaunchPicker) {
         if (autoLaunchPicker && !autoLaunched && step is GoogleSignInStep.AccountPickerLanding) {
             autoLaunched = true
-            launchGoogleAccountPicker()
+            launchGoogleAccountPicker(mode = GoogleSignInMode.DEFAULT, closeOnCancel = true)
         }
     }
 
@@ -637,7 +613,7 @@ internal fun GoogleSignInContent(
                         GoogleAccountPickerLanding(
                             pickingAccount = pickingAccount,
                             errorMessage = error,
-                            onContinueWithGoogle = ::launchGoogleAccountPicker,
+                            onContinueWithGoogle = { launchGoogleAccountPicker(mode = GoogleSignInMode.DEFAULT) },
                             onWebAuthorizationFallback = { openAuthorizationStep(null) },
                         )
                     }
@@ -688,10 +664,9 @@ internal fun GoogleSignInContent(
                                         }
                                         TextButton(
                                             onClick = {
-                                                error = null
-                                                step = GoogleSignInStep.AccountPickerLanding
+                                                launchGoogleAccountPicker(mode = GoogleSignInMode.SWITCH_ACCOUNT)
                                             },
-                                            enabled = !checking,
+                                            enabled = !checking && !pickingAccount,
                                         ) {
                                             Text(
                                                 text = stringResource(R.string.google_picker_change_account),
@@ -711,6 +686,9 @@ internal fun GoogleSignInContent(
                                             WebView(viewContext).apply {
                                                 settings.javaScriptEnabled = true
                                                 settings.domStorageEnabled = true
+                                                // Google refuses embedded WebViews that advertise "; wv" in the User-Agent.
+                                                settings.userAgentString = settings.userAgentString.replace("; wv", "")
+                                                    .replace(Regex("""Version/\S+\s"""), "")
                                                 CookieManager.getInstance().let { cookies ->
                                                     cookies.setAcceptCookie(true)
                                                     cookies.setAcceptThirdPartyCookies(this, true)

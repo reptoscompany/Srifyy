@@ -27,8 +27,11 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -63,7 +66,7 @@ internal fun UpdatePrompt() {
     val context = LocalContext.current
     val updater = remember { AppUpdater.get(context) }
     val state by updater.state.collectAsStateWithLifecycle()
-    if (state == UpdateState.Idle) return
+    var userRequestedInstall by remember { mutableStateOf(false) }
 
     val installer = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
         if (result.resultCode == Activity.RESULT_CANCELED) {
@@ -91,6 +94,31 @@ internal fun UpdatePrompt() {
             (updater.state.value as? UpdateState.Ready)?.let(::launchInstaller)
         }
     }
+
+    LaunchedEffect(state, userRequestedInstall) {
+        val current = state
+        if (current is UpdateState.Ready && userRequestedInstall && !current.installCancelled) {
+            userRequestedInstall = false
+            try {
+                if (!context.packageManager.canRequestPackageInstalls()) {
+                    installPermission.launch(
+                        Intent(
+                            Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
+                            Uri.parse("package:${context.packageName}"),
+                        ),
+                    )
+                } else {
+                    launchInstaller(current)
+                }
+            } catch (_: Exception) {
+                updater.installerFailed()
+            }
+        } else if (current is UpdateState.Failed || current == UpdateState.Idle) {
+            userRequestedInstall = false
+        }
+    }
+
+    if (state == UpdateState.Idle) return
 
     val release = when (val current = state) {
         is UpdateState.Available -> current.release
@@ -147,7 +175,14 @@ internal fun UpdatePrompt() {
         confirmButton = {
             when (val current = state) {
                 is UpdateState.Available -> GlassButton(
-                    onClick = { if (current.release.apk != null) updater.download(current.release) else openRelease() },
+                    onClick = {
+                        if (current.release.apk != null) {
+                            userRequestedInstall = true
+                            updater.download(current.release)
+                        } else {
+                            openRelease()
+                        }
+                    },
                     contentPadding = buttonPadding,
                 ) {
                     Text(stringResource(if (current.release.apk != null) R.string.update_action else R.string.update_release_page))
@@ -174,7 +209,15 @@ internal fun UpdatePrompt() {
                     Text(stringResource(if (canInstallPackages) R.string.update_install else R.string.update_allow_install))
                 }
                 is UpdateState.Failed -> GlassTonalButton(
-                    onClick = { current.release?.let(updater::download) ?: updater.check(manual = true) },
+                    onClick = {
+                        val releaseToRetry = current.release
+                        if (releaseToRetry != null) {
+                            userRequestedInstall = true
+                            updater.download(releaseToRetry)
+                        } else {
+                            updater.check(manual = true)
+                        }
+                    },
                     contentPadding = buttonPadding,
                 ) {
                     Text(stringResource(R.string.update_retry))

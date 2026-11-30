@@ -251,12 +251,10 @@ fun SettingsScreen(model: SpotifeurModel, navController: NavHostController) {
         CategoryRow(stringResource(R.string.settings_storage_title), stringResource(R.string.settings_storage_subtitle), Icons.Rounded.Storage) { open("storage") }
         CategoryRow(stringResource(R.string.settings_category_backup_title), stringResource(R.string.settings_category_backup_subtitle), Icons.Rounded.Backup) { open("backup") }
         val discovery by model.discovery.collectAsStateWithLifecycle()
-        val googleIdentity by model.googleAccount.collectAsStateWithLifecycle()
         val google by model.youTubeAccount.collectAsStateWithLifecycle()
         CategoryRow(stringResource(R.string.settings_accounts_title),
             listOfNotNull(
                 stringResource(R.string.search_source_spotify).takeIf { discovery.spotifyEnabled },
-                stringResource(R.string.google_connected_subtitle).takeIf { googleIdentity != null },
                 stringResource(R.string.search_source_youtube).takeIf { google != null },
             ).joinToString(" · ").ifEmpty { stringResource(R.string.settings_account_guest_subtitle) },
             Icons.AutoMirrored.Rounded.Logout) { open("account") }
@@ -664,40 +662,8 @@ private fun BackupSettings(model: SpotifeurModel, navController: NavHostControll
 
 @Composable
 private fun AccountSettings(model: SpotifeurModel, navController: NavHostController) {
-    val context = LocalContext.current
-    val scope = rememberCoroutineScope()
     val discovery by model.discovery.collectAsStateWithLifecycle()
-    val googleIdentity by model.googleAccount.collectAsStateWithLifecycle()
     val google by model.youTubeAccount.collectAsStateWithLifecycle()
-    var googleBusy by remember { mutableStateOf(false) }
-    var googleNotice by remember { mutableStateOf<Pair<String, Boolean>?>(null) }
-
-    fun launchGoogleAuth(mode: fr.spotifeur.data.auth.GoogleSignInMode) {
-        if (googleBusy) return
-        googleBusy = true
-        googleNotice = null
-        scope.launch {
-            try {
-                when (val outcome = fr.spotifeur.data.auth.NativeGoogleAuth.signIn(context, mode)) {
-                    is fr.spotifeur.data.auth.NativeGoogleAuthOutcome.Success -> {
-                        model.completeGoogleSignIn(outcome.session)
-                    }
-                    fr.spotifeur.data.auth.NativeGoogleAuthOutcome.Cancelled -> {
-                        fr.spotifeur.data.auth.NativeGoogleAuth.formatOutcomeMessage(context, outcome)?.let {
-                            googleNotice = it to false
-                        }
-                    }
-                    else -> {
-                        fr.spotifeur.data.auth.NativeGoogleAuth.formatOutcomeMessage(context, outcome)?.let {
-                            googleNotice = it to true
-                        }
-                    }
-                }
-            } finally {
-                googleBusy = false
-            }
-        }
-    }
 
     SettingsScaffold(stringResource(R.string.settings_accounts_title), navController) {
         SettingsSection(title = stringResource(R.string.search_source_spotify), icon = {}) {
@@ -713,77 +679,15 @@ private fun AccountSettings(model: SpotifeurModel, navController: NavHostControl
                 onClick = { model.disconnectSpotify() },
             )
         }
-        SettingsSection(title = stringResource(R.string.google_account_section), icon = {}) {
-            val identity = googleIdentity
-            if (identity == null) {
-                SettingsItem(
-                    title = stringResource(if (googleBusy) R.string.google_auth_signing_in else R.string.login_continue_google),
-                    subtitle = stringResource(R.string.google_account_connect_subtitle),
-                    leadingIcon = { Icon(painterResource(R.drawable.ic_google), null, Modifier.size(22.dp), tint = Color.Unspecified) },
-                    onClick = { launchGoogleAuth(fr.spotifeur.data.auth.GoogleSignInMode.DEFAULT) },
-                )
-            } else Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                val expired = identity.isCredentialExpired()
-                SettingsItem(
-                    title = identity.preferredLabel,
-                    subtitle = if (expired) {
-                        stringResource(R.string.google_account_expired, identity.email)
-                    } else {
-                        stringResource(R.string.google_account_signed_in, identity.email)
-                    },
-                    leadingIcon = {
-                        if (!identity.photoUrl.isNullOrBlank()) {
-                            coil.compose.AsyncImage(identity.photoUrl, null, Modifier.size(28.dp).clip(CircleShape))
-                        } else {
-                            Icon(painterResource(R.drawable.ic_google), null, Modifier.size(24.dp), tint = Color.Unspecified)
-                        }
-                    },
-                    onClick = {
-                        if (expired) launchGoogleAuth(fr.spotifeur.data.auth.GoogleSignInMode.SILENT_OR_REFRESH)
-                    },
-                )
-                SettingsItem(
-                    title = stringResource(R.string.google_account_switch),
-                    subtitle = stringResource(R.string.google_account_switch_subtitle),
-                    leadingIcon = { Icon(painterResource(R.drawable.ic_google), null, Modifier.size(22.dp), tint = Color.Unspecified) },
-                    onClick = { launchGoogleAuth(fr.spotifeur.data.auth.GoogleSignInMode.SWITCH_ACCOUNT) },
-                )
-                SettingsItem(
-                    title = stringResource(R.string.google_account_signout),
-                    subtitle = stringResource(R.string.google_account_signout_subtitle),
-                    leadingIcon = { Icon(Icons.AutoMirrored.Rounded.Logout, null, tint = GlassTokens.TextError) },
-                    onClick = {
-                        googleNotice = null
-                        model.signOutGoogleIdentity()
-                    },
-                )
-            }
-            googleNotice?.let { (messageText, isError) ->
-                Text(
-                    text = messageText,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = if (isError) GlassTokens.TextError else GlassTokens.TextSecondary,
-                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp),
-                )
-            }
-        }
         SettingsSection(title = stringResource(R.string.search_source_youtube), icon = {}) {
             val account = google
-            if (account == null) Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            if (account == null) {
                 SettingsItem(
                     title = stringResource(R.string.google_connect_title),
                     subtitle = stringResource(R.string.google_connect_subtitle),
                     leadingIcon = { Icon(painterResource(R.drawable.ic_source_youtube_music), null, tint = GlassTokens.VioletHighlight) },
                     onClick = { navController.navigateSafely(Screen.GoogleSignIn.route) },
                 )
-                if (googleIdentity != null) {
-                    Text(
-                        text = stringResource(R.string.youtube_sync_note),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = GlassTokens.TextSecondary,
-                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
-                    )
-                }
             } else Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 SettingsItem(
                     title = account.name,
@@ -792,6 +696,12 @@ private fun AccountSettings(model: SpotifeurModel, navController: NavHostControl
                         coil.compose.AsyncImage(account.photoUrl, null, Modifier.size(28.dp).clip(CircleShape))
                     },
                     onClick = { model.refreshYouTubeLibrary() },
+                )
+                SettingsItem(
+                    title = stringResource(R.string.google_account_switch),
+                    subtitle = stringResource(R.string.google_account_switch_subtitle),
+                    leadingIcon = { Icon(painterResource(R.drawable.ic_source_youtube_music), null, tint = GlassTokens.VioletHighlight) },
+                    onClick = { navController.navigateSafely(Screen.GoogleSignIn.route) },
                 )
                 SettingsItem(
                     title = stringResource(R.string.google_disconnect_title),

@@ -5,8 +5,6 @@ import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import androidx.compose.animation.scaleIn
-import androidx.compose.animation.scaleOut
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import fr.spotifeur.ui.glass.GlassMotionConfig
@@ -21,14 +19,14 @@ import kotlin.math.roundToInt
 internal fun glassForwardEnter(motion: GlassMotionConfig = GlassMotionConfig()): EnterTransition {
     if (motion.reducedMotion) return EnterTransition.None
     return slideInHorizontally(
-        initialOffsetX = { (it * 0.14f).roundToInt() },
+        initialOffsetX = { (it * 0.10f).roundToInt() },
         animationSpec = tween(
-            durationMillis = GlassMotionDurations.Smooth,
+            durationMillis = GlassMotionDurations.Standard,
             easing = GlassMotionEasing.Decelerate,
         ),
     ) + fadeIn(
         animationSpec = tween(
-            durationMillis = GlassMotionDurations.Standard,
+            durationMillis = GlassMotionDurations.Fast,
             easing = GlassMotionEasing.Standard,
         ),
     )
@@ -40,14 +38,14 @@ internal fun glassForwardEnter(motion: GlassMotionConfig = GlassMotionConfig()):
 internal fun glassForwardExit(motion: GlassMotionConfig = GlassMotionConfig()): ExitTransition {
     if (motion.reducedMotion) return ExitTransition.None
     return slideOutHorizontally(
-        targetOffsetX = { -(it * 0.08f).roundToInt() },
+        targetOffsetX = { -(it * 0.06f).roundToInt() },
         animationSpec = tween(
-            durationMillis = GlassMotionDurations.Smooth,
+            durationMillis = GlassMotionDurations.Standard,
             easing = GlassMotionEasing.Standard,
         ),
     ) + fadeOut(
         animationSpec = tween(
-            durationMillis = GlassMotionDurations.Fast,
+            durationMillis = GlassMotionDurations.VeryFast,
             easing = GlassMotionEasing.Accelerate,
         ),
     )
@@ -59,14 +57,14 @@ internal fun glassForwardExit(motion: GlassMotionConfig = GlassMotionConfig()): 
 internal fun glassBackEnter(motion: GlassMotionConfig = GlassMotionConfig()): EnterTransition {
     if (motion.reducedMotion) return EnterTransition.None
     return slideInHorizontally(
-        initialOffsetX = { -(it * 0.08f).roundToInt() },
+        initialOffsetX = { -(it * 0.06f).roundToInt() },
         animationSpec = tween(
-            durationMillis = GlassMotionDurations.Smooth,
+            durationMillis = GlassMotionDurations.Standard,
             easing = GlassMotionEasing.Decelerate,
         ),
     ) + fadeIn(
         animationSpec = tween(
-            durationMillis = GlassMotionDurations.Standard,
+            durationMillis = GlassMotionDurations.Fast,
             easing = GlassMotionEasing.Standard,
         ),
     )
@@ -78,21 +76,21 @@ internal fun glassBackEnter(motion: GlassMotionConfig = GlassMotionConfig()): En
 internal fun glassBackExit(motion: GlassMotionConfig = GlassMotionConfig()): ExitTransition {
     if (motion.reducedMotion) return ExitTransition.None
     return slideOutHorizontally(
-        targetOffsetX = { (it * 0.16f).roundToInt() },
+        targetOffsetX = { (it * 0.12f).roundToInt() },
         animationSpec = tween(
             durationMillis = GlassMotionDurations.Standard,
             easing = GlassMotionEasing.Accelerate,
         ),
     ) + fadeOut(
         animationSpec = tween(
-            durationMillis = GlassMotionDurations.Fast,
+            durationMillis = GlassMotionDurations.VeryFast,
             easing = GlassMotionEasing.Accelerate,
         ),
     )
 }
 
 /**
- * Top-level tab switch entrance: smooth crossfade with subtle Liquid Glass scale settlement.
+ * Top-level tab switch entrance: crisp, responsive fade avoiding full-screen offscreen layer scaling.
  */
 internal fun glassTabEnter(motion: GlassMotionConfig = GlassMotionConfig()): EnterTransition {
     if (motion.reducedMotion) return EnterTransition.None
@@ -101,27 +99,15 @@ internal fun glassTabEnter(motion: GlassMotionConfig = GlassMotionConfig()): Ent
             durationMillis = GlassMotionDurations.Standard,
             easing = GlassMotionEasing.Decelerate,
         ),
-    ) + scaleIn(
-        initialScale = 0.975f,
-        animationSpec = tween(
-            durationMillis = GlassMotionDurations.Standard,
-            easing = GlassMotionEasing.Decelerate,
-        ),
     )
 }
 
 /**
- * Top-level tab switch exit: quick, restrained fade-out with micro-recession.
+ * Top-level tab switch exit: quick, restrained fade-out.
  */
 internal fun glassTabExit(motion: GlassMotionConfig = GlassMotionConfig()): ExitTransition {
     if (motion.reducedMotion) return ExitTransition.None
     return fadeOut(
-        animationSpec = tween(
-            durationMillis = GlassMotionDurations.Fast,
-            easing = GlassMotionEasing.Accelerate,
-        ),
-    ) + scaleOut(
-        targetScale = 0.985f,
         animationSpec = tween(
             durationMillis = GlassMotionDurations.Fast,
             easing = GlassMotionEasing.Accelerate,

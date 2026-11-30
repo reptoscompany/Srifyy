@@ -93,8 +93,7 @@ internal fun shouldShowStartupAuthScreen(
     hasYouTubeSession: Boolean,
     guest: Boolean,
     spotifySignInRequested: Boolean,
-    hasGoogleAccount: Boolean = false,
-): Boolean = (!spotifyEnabled && !hasYouTubeSession && !hasGoogleAccount && !guest) ||
+): Boolean = (!spotifyEnabled && !hasYouTubeSession && !guest) ||
     (spotifySignInRequested && !spotifyEnabled)
 
 /** Main scaffold: floating bar, blurred content, unified player sheet. */
@@ -103,12 +102,11 @@ fun SpotifeurMain(model: SpotifeurModel) {
     val discovery by model.discovery.collectAsStateWithLifecycle()
     val account by model.account.collectAsStateWithLifecycle()
     val youTubeAccount by model.youTubeAccount.collectAsStateWithLifecycle()
-    val googleAccount by model.googleAccount.collectAsStateWithLifecycle()
     val guest by model.guest.collectAsStateWithLifecycle()
     val spotifySignInRequested by model.spotifySignInRequested.collectAsStateWithLifecycle()
-    // Signing in is optional: show the login hub when neither provider has an active session (unless guest mode is active)
-    // or when Settings explicitly requested Spotify sign-in while already using Google / YouTube Music.
-    if (shouldShowStartupAuthScreen(discovery.spotifyEnabled, youTubeAccount != null, guest, spotifySignInRequested, googleAccount != null)) {
+    // Signing in is optional: show the login hub when neither Spotify nor YouTube Music is connected (unless guest mode is active)
+    // or when Settings explicitly requested Spotify sign-in while already using YouTube Music.
+    if (shouldShowStartupAuthScreen(discovery.spotifyEnabled, youTubeAccount != null, guest, spotifySignInRequested)) {
         if (account.restoring) {
             Box(Modifier.fillMaxSize().background(GlassTokens.CanvasBlack))
         } else {
@@ -116,7 +114,7 @@ fun SpotifeurMain(model: SpotifeurModel) {
                 model = model,
                 account = account,
                 startWithSpotify = spotifySignInRequested,
-                onDismissSpotify = if (youTubeAccount != null || googleAccount != null) model::dismissSpotifySignInPrompt else null,
+                onDismissSpotify = if (youTubeAccount != null) model::dismissSpotifySignInPrompt else null,
             )
         }
         return
@@ -225,11 +223,6 @@ fun SpotifeurMain(model: SpotifeurModel) {
                     animationSpec = cornerRadiusSpec,
                     label = "NavBarCornerRadius"
                 )
-                val animatedDefaultTopCornerRadius = animateDpAsState(
-                    targetValue = navBarCornerRadius.dp,
-                    animationSpec = cornerRadiusSpec,
-                    label = "NavBarDefaultTopCornerRadius"
-                )
                 var componentHeightPx by remember { mutableStateOf(0) }
                 val density = LocalDensity.current
                 val bottomBarPaddingPx = remember(bottomBarPadding, density) { with(density) { bottomBarPadding.toPx() } }
@@ -261,7 +254,7 @@ fun SpotifeurMain(model: SpotifeurModel) {
                                 val fraction = playerViewModel.playerContentExpansionFraction.value
                                 val safeFraction = fraction.coerceIn(0f, 1f)
                                 val topDp = when {
-                                    navBarStyle == NavBarStyle.DEFAULT -> animatedDefaultTopCornerRadius.value
+                                    navBarStyle == NavBarStyle.DEFAULT -> animatedNavBarCornerRadius.value
                                     navBarStyle == NavBarStyle.FULL_WIDTH -> lerp(navBarCornerRadius.dp, 26.dp, safeFraction)
                                     showPlayerContentArea -> if (fraction < 0.2f) {
                                         lerp(navBarCornerRadius.dp, 26.dp, (fraction / 0.2f).coerceIn(0f, 1f))
@@ -339,7 +332,7 @@ fun SpotifeurMain(model: SpotifeurModel) {
                             } else {
                                 val expansion = expansionFractionProvider()
                                 val fraction = (expansion * (1f - predictiveBackCollapseFraction)).coerceIn(0f, 1f)
-                                val quantizedBlurPx = (fraction * 120f / 2f).roundToInt() * 2f
+                                val quantizedBlurPx = ((fraction * 36f) / 6f).roundToInt() * 6f
                                 renderEffect = blurEffectCache.get(quantizedBlurPx)
                             }
                         }
@@ -509,25 +502,12 @@ private class DynamicSmoothCornerShape(
             if (cachedSize == size && cachedLayoutDirection == layoutDirection) return it
         }
 
-        val delegate: androidx.compose.ui.graphics.Shape = if (useSmoothCorners) {
-            AbsoluteSmoothCornerShape(
-                cornerRadiusTL = topRadius,
-                smoothnessAsPercentTL = 60,
-                cornerRadiusTR = topRadius,
-                smoothnessAsPercentTR = 60,
-                cornerRadiusBL = bottomRadius,
-                smoothnessAsPercentBL = 60,
-                cornerRadiusBR = bottomRadius,
-                smoothnessAsPercentBR = 60
-            )
-        } else {
-            RoundedCornerShape(
-                topStart = topRadius,
-                topEnd = topRadius,
-                bottomEnd = bottomRadius,
-                bottomStart = bottomRadius
-            )
-        }
+        val delegate: androidx.compose.ui.graphics.Shape = RoundedCornerShape(
+            topStart = topRadius,
+            topEnd = topRadius,
+            bottomEnd = bottomRadius,
+            bottomStart = bottomRadius
+        )
 
         return delegate.createOutline(size, layoutDirection, density).also {
             cachedSize = size
