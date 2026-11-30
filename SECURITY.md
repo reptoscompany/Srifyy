@@ -1,6 +1,6 @@
 # Security Policy
 
-Spotifeur signs in to Spotify with your account and stores a session on your device, so security reports are taken seriously.
+Srifyy signs in to Spotify with your account and stores a session on your device, so security reports are taken seriously.
 
 ## What to report
 
@@ -12,7 +12,7 @@ Spotifeur signs in to Spotify with your account and stores a session on your dev
 
 ## What not to report
 
-Spotify account problems, catalog availability or general Spotify service issues that are unrelated to Spotifeur.
+Spotify account problems, catalog availability or general Spotify service issues that are unrelated to Srifyy.
 
 ## How to report
 
@@ -20,7 +20,7 @@ Do not open a public issue with sensitive details. Use GitHub's private vulnerab
 
 ## Trust model
 
-- Spotifeur talks to Spotify's own services. When Spotify has no lyrics for a track, it asks [LRCLIB](https://lrclib.net) with the title, artist, album and duration only (Settings → LRCLIB fallback, on by default). There is no Spotifeur server, analytics or tracking.
+- Srifyy talks to Spotify's own services. When Spotify has no lyrics for a track, it asks [LRCLIB](https://lrclib.net) with the title, artist, album and duration only (Settings → LRCLIB fallback, on by default). There is no Srifyy server, analytics or tracking.
 - Your password is never stored. The email-code sign-in does not use a password at all.
 - The session credential is encrypted with an Android Keystore key and never leaves the device except to Spotify's login service.
 - You can build the APK yourself from this repository and your own copy of the official Spotify APKM.
