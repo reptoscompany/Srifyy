@@ -95,12 +95,20 @@
     var items = document.querySelectorAll("[data-reveal]");
     if (!items.length) return;
 
-    if (reduceMotion.matches || !("IntersectionObserver" in window)) {
+    function revealAll() {
       items.forEach(function (item) {
         item.classList.add("is-visible");
       });
+    }
+
+    if (reduceMotion.matches || !("IntersectionObserver" in window)) {
+      revealAll();
       return;
     }
+
+    /* Hide only once the controller is ready. If this script never runs,
+       the stylesheet leaves every section visible. */
+    document.documentElement.classList.add("reveal-ready");
 
     var observer = new IntersectionObserver(
       function (entries) {
@@ -118,6 +126,11 @@
     items.forEach(function (item) {
       observer.observe(item);
     });
+
+    /* Fail-safe: a reader who never scrolls, a print view or a full-page
+       capture must still see the whole page. Sections the observer already
+       revealed keep their state; the rest appear after the intro animation. */
+    window.setTimeout(revealAll, 1800);
   }
 
   /* ---------- Decorative visualizers ------------------------------------ */

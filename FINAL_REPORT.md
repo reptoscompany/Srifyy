@@ -29,12 +29,18 @@ SERVICES IMPLEMENTED:
 
 VALIDATION RESULTS (local static server):
 24. All 7 HTML pages: 0 problems, 0 warnings (htmlcheck.js)
-25. Lighthouse: accessibility 1.0, best-practices 1.0, seo 1.0 on home/download/support
-26. Mobile overflow: 0 horizontal overflow on all pages at 390 px
+25. Lighthouse: accessibility 1.0, best-practices 1.0, seo 1.0 on home/features/download/support
+26. Mobile overflow: 0 horizontal overflow on every page at 320, 390 and 820 px
 27. Icon references: all 41 references resolve against 56 sprite IDs
 28. Download page renders live v1.8.0/34ab9018f31364531586edd800b007d731a1d5d6191c6a7006581101c08768b5 from API
 29. Release-error states: TypeError, rate-limit, no-APK all render graceful messages
 30. 404.html: root-relative /Srifyy/ paths work from arbitrary URLs
+31. Visualizer: 168 bars on the features page and 80 on the home page all have non-zero height
+
+FIXES IN THIS PASS:
+- Scroll reveals now fail open. Content is visible by default, the hidden state only applies once the reveal controller runs, and a 1.8 s fail-safe reveals every section for readers, print and full-page captures. This removes the blank middle of the page.
+- Features visualizer bars had zero height because percentage heights resolved against a container with only min-height. The container now has a definite height (220 px, 110 px for the soft layer), so the motion section renders.
+- The "Playlists without borders" bento card now shows three source chips (Spotify, YouTube Music, Local) merging into a playlist card instead of a lone bar.
 
 GITHUB PAGES DEPLOYMENT STEPS (exact):
 1. Ensure repo is on branch 'main'
