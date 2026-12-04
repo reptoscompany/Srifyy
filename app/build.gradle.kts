@@ -23,8 +23,8 @@ val googleWebClientId = (System.getenv("SPOTIFEUR_GOOGLE_WEB_CLIENT_ID")?.takeIf
     .replace("\\", "\\\\")
     .replace("\"", "\\\"")
 
-val appVersionCode = providers.gradleProperty("srifyyVersionCode").map(String::toInt).getOrElse(25)
-val appVersionName = providers.gradleProperty("srifyyVersionName").getOrElse("1.8.0")
+val appVersionCode = providers.gradleProperty("srifyyVersionCode").map(String::toInt).getOrElse(26)
+val appVersionName = providers.gradleProperty("srifyyVersionName").getOrElse("1.9.0")
 val signingStoreFile = (System.getenv("SIGNING_STORE_FILE")?.takeIf { it.isNotBlank() }
     ?: providers.gradleProperty("spotifeurSigningStoreFile").orNull?.takeIf { it.isNotBlank() })
     ?.let(::file)
