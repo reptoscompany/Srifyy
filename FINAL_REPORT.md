@@ -42,13 +42,12 @@ FIXES IN THIS PASS:
 - Features visualizer bars had zero height because percentage heights resolved against a container with only min-height. The container now has a definite height (220 px, 110 px for the soft layer), so the motion section renders.
 - The "Playlists without borders" bento card now shows three source chips (Spotify, YouTube Music, Local) merging into a playlist card instead of a lone bar.
 
-GITHUB PAGES DEPLOYMENT STEPS (exact):
-1. Ensure repo is on branch 'main'
-2. Verify /docs folder contains all website files (listed above)
-3. Go to repository Settings → Pages
-4. Set 'Source' to 'Deploy from a branch'
-5. Set 'Branch' to 'main' and 'Folder' to '/docs'
-6. Click Save. Site becomes live at https://reptoscompany.github.io/Srifyy/
+GITHUB PAGES DEPLOYMENT:
+- Live at https://reptoscompany.github.io/Srifyy/
+- Source: branch 'main', folder '/docs' (legacy build)
+- Published from commit 45a0bf8; Pages build reported "built" by the GitHub API
+- Verified live: home, features, download, support, privacy and terms return 200;
+  unknown paths return the custom 404.html; release panel shows v1.8.0 from the API
 
 NOTES:
 - The /docs folder was the pre-existing Spotifeur site location; all old stale assets (site.css, FAQ.md, PRIVACY.md, UPDATES.md, sitemap.xml, robots.txt) were replaced or removed.
