@@ -25,7 +25,6 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalView
 import androidx.core.content.ContextCompat
@@ -106,7 +105,6 @@ class MainActivity : ComponentActivity() {
                 StartupIntroSystemBarsEffect(
                     window = window,
                     introActive = !startupIntroDone,
-                    darkThemeAfterIntro = dark,
                 )
                 val qualityRevision by model.ui.qualityRevision.collectAsStateWithLifecycle()
                 val quality = remember(settings.showQualityInLists, qualityRevision) {
@@ -172,7 +170,7 @@ private fun applyIntroSystemBars(window: Window, view: View) {
     }
 }
 
-private fun restoreAppSystemBars(window: Window, view: View, darkTheme: Boolean) {
+private fun restoreAppSystemBars(window: Window, view: View) {
     WindowCompat.getInsetsController(window, view).run {
         systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_DEFAULT
         // SRIFYY uses an obsidian dark Liquid Glass UI regardless of system theme mode.
@@ -186,12 +184,10 @@ private fun restoreAppSystemBars(window: Window, view: View, darkTheme: Boolean)
 private fun StartupIntroSystemBarsEffect(
     window: Window,
     introActive: Boolean,
-    darkThemeAfterIntro: Boolean,
 ) {
     val view = LocalView.current
     if (view.isInEditMode) return
     val lifecycleOwner = LocalLifecycleOwner.current
-    val latestDarkTheme by rememberUpdatedState(darkThemeAfterIntro)
 
     if (introActive) {
         SideEffect {
@@ -212,7 +208,7 @@ private fun StartupIntroSystemBarsEffect(
         lifecycleOwner.lifecycle.addObserver(observer)
         onDispose {
             lifecycleOwner.lifecycle.removeObserver(observer)
-            restoreAppSystemBars(window, view, latestDarkTheme)
+            restoreAppSystemBars(window, view)
         }
     }
 }
