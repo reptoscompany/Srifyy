@@ -172,8 +172,14 @@
   /* ---------- Latest release -------------------------------------------- */
   var REPO = "reptoscompany/Srifyy";
   var API_URL = "https://api.github.com/repos/" + REPO + "/releases/latest";
+  var RELEASES_API = "https://api.github.com/repos/" + REPO + "/releases";
   var RELEASES_URL = "https://github.com/" + REPO + "/releases";
+  var DOWNLOAD_CACHE_KEY = "srifyy:apk-downloads:v1";
+  var DOWNLOAD_CACHE_TTL = 15 * 60 * 1000;
+  var DOWNLOAD_PAGE_SIZE = 100;
+  var DOWNLOAD_MAX_PAGES = 20;
   var releasePromise = null;
+  var releasesPromise = null;
 
   function getLatestRelease(force) {
     if (releasePromise && !force) return releasePromise;
@@ -273,6 +279,338 @@
     return null;
   }
 
+  /* ---------- Cumulative APK downloads ---------------------------------- */
+  function isApkAsset(asset) {
+    return Boolean(
+      asset &&
+        typeof asset.name === "string" &&
+        /\.apk$/i.test(asset.name)
+    );
+  }
+
+  function githubResponseError(response) {
+    if (response.status === 403 || response.status === 429) {
+      var remaining = response.headers.get("x-ratelimit-remaining");
+      var error = new Error(
+        remaining === "0"
+          ? "GitHub's public API rate limit has been reached for this network."
+          : "GitHub refused the release request."
+      );
+      error.code = "rate-limit";
+      return error;
+    }
+
+    if (!response.ok) {
+      var generic = new Error("GitHub returned HTTP " + response.status + ".");
+      generic.code = "http";
+      return generic;
+    }
+
+    return null;
+  }
+
+  function getReleasesPage(page) {
+    var url = RELEASES_API + "?per_page=" + DOWNLOAD_PAGE_SIZE + "&page=" + page;
+    return fetch(url, {
+      headers: { Accept: "application/vnd.github+json" },
+      cache: "no-store"
+    }).then(function (response) {
+      var error = githubResponseError(response);
+      if (error) throw error;
+      return response.json().then(function (data) {
+        if (!Array.isArray(data)) throw new Error("The releases response was incomplete.");
+        return data;
+      });
+    });
+  }
+
+  function getAllReleases() {
+    if (releasesPromise) return releasesPromise;
+
+    releasesPromise = new Promise(function (resolve, reject) {
+      var releases = [];
+      var seen = Object.create(null);
+      var page = 1;
+
+      function loadPage() {
+        getReleasesPage(page)
+          .then(function (data) {
+            data.forEach(function (release) {
+              if (!release) return;
+              var key = release.id != null ? String(release.id) : release.tag_name;
+              if (key && seen[key]) return;
+              if (key) seen[key] = true;
+              releases.push(release);
+            });
+
+            if (data.length < DOWNLOAD_PAGE_SIZE || page >= DOWNLOAD_MAX_PAGES) {
+              resolve(releases);
+              return;
+            }
+
+            page += 1;
+            loadPage();
+          })
+          .catch(reject);
+      }
+
+      loadPage();
+    }).catch(function (error) {
+      releasesPromise = null;
+      throw error;
+    });
+
+    return releasesPromise;
+  }
+
+  function sumApkDownloads(releases) {
+    var total = 0;
+    var apkAssets = 0;
+    var releasesWithApk = 0;
+
+    releases.forEach(function (release) {
+      var hasApk = false;
+      var assets = Array.isArray(release.assets) ? release.assets : [];
+
+      assets.forEach(function (asset) {
+        if (!isApkAsset(asset)) return;
+        var count = Number(asset.download_count);
+        if (!Number.isFinite(count) || count < 0) return;
+        total += count;
+        apkAssets += 1;
+        hasApk = true;
+      });
+
+      if (hasApk) releasesWithApk += 1;
+    });
+
+    return {
+      total: total,
+      apkAssets: apkAssets,
+      releases: releasesWithApk,
+      at: Date.now()
+    };
+  }
+
+  function readDownloadCache() {
+    try {
+      var raw = window.localStorage.getItem(DOWNLOAD_CACHE_KEY);
+      if (!raw) return null;
+      var data = JSON.parse(raw);
+      if (
+        !data ||
+        !Number.isFinite(data.total) ||
+        data.total < 0 ||
+        !Number.isFinite(data.at)
+      ) {
+        return null;
+      }
+      return {
+        total: Math.floor(data.total),
+        apkAssets: Number.isFinite(data.apkAssets) ? data.apkAssets : 0,
+        releases: Number.isFinite(data.releases) ? data.releases : 0,
+        at: data.at
+      };
+    } catch (error) {
+      return null;
+    }
+  }
+
+  function writeDownloadCache(data) {
+    try {
+      window.localStorage.setItem(DOWNLOAD_CACHE_KEY, JSON.stringify(data));
+    } catch (error) {
+      /* Storage can be unavailable in private modes. The counter still works. */
+    }
+  }
+
+  var numberFormatter = new Intl.NumberFormat("en", {
+    maximumFractionDigits: 0
+  });
+
+  function formatCount(value) {
+    return numberFormatter.format(value);
+  }
+
+  function timeAgo(timestamp) {
+    var seconds = Math.max(0, Math.round((Date.now() - timestamp) / 1000));
+    if (seconds < 60) return "just now";
+    var minutes = Math.round(seconds / 60);
+    if (minutes < 60) return minutes + (minutes === 1 ? " min ago" : " mins ago");
+    var hours = Math.round(minutes / 60);
+    if (hours < 24) return hours + (hours === 1 ? " hr ago" : " hrs ago");
+    var days = Math.round(hours / 24);
+    return days + (days === 1 ? " day ago" : " days ago");
+  }
+
+  function plural(count, singular, pluralForm) {
+    return count + " " + (count === 1 ? singular : pluralForm);
+  }
+
+  function describeDownloadSources(data) {
+    return (
+      plural(data.apkAssets, "APK asset", "APK assets") +
+      " across " +
+      plural(data.releases, "release", "releases")
+    );
+  }
+
+  function setDownloadState(state) {
+    document.querySelectorAll("[data-download-counter]").forEach(function (node) {
+      node.setAttribute("data-state", state);
+    });
+  }
+
+  function setDownloadNote(text) {
+    document.querySelectorAll("[data-download-note-text]").forEach(function (node) {
+      node.textContent = text;
+    });
+    document.querySelectorAll(".live-counter__spinner").forEach(function (node) {
+      node.hidden = true;
+    });
+  }
+
+  function setDownloadStatus(text) {
+    document.querySelectorAll("[data-download-status]").forEach(function (node) {
+      node.textContent = text;
+    });
+  }
+
+  function animateCount(node, from, to) {
+    if (reduceMotion.matches || from === to) {
+      node.textContent = formatCount(to);
+      return;
+    }
+
+    var start = null;
+    var duration = 1100;
+
+    function frame(now) {
+      if (start === null) start = now;
+      var progress = Math.min(1, (now - start) / duration);
+      var eased = 1 - Math.pow(1 - progress, 3);
+      node.textContent = formatCount(Math.round(from + (to - from) * eased));
+      if (progress < 1) window.requestAnimationFrame(frame);
+    }
+
+    window.requestAnimationFrame(frame);
+  }
+
+  function renderDownloadTotal(data, note, state, from) {
+    setDownloadState(state);
+    setDownloadNote(note);
+
+    var start = Number.isFinite(from) ? from : 0;
+    document.querySelectorAll("[data-download-total]").forEach(function (node) {
+      animateCount(node, start, data.total);
+    });
+
+    setDownloadStatus(
+      formatCount(data.total) +
+        " cumulative APK downloads across " +
+        plural(data.releases, "GitHub release", "GitHub releases") +
+        ". This is not a count of unique users or installations."
+    );
+  }
+
+  function initDownloadCounter() {
+    var counters = document.querySelectorAll("[data-download-counter]");
+    var values = document.querySelectorAll("[data-download-total]");
+    if (!counters.length || !values.length) return;
+
+    var cached = readDownloadCache();
+    var from = 0;
+
+    if (cached) {
+      from = cached.total;
+      var freshness = Date.now() - cached.at;
+      var cachedNote =
+        "Cached " + timeAgo(cached.at) + " · " + describeDownloadSources(cached);
+
+      if (freshness >= 0 && freshness < DOWNLOAD_CACHE_TTL) {
+        renderDownloadTotal(cached, cachedNote, "ready", 0);
+        return;
+      }
+
+      renderDownloadTotal(cached, "Refreshing live total from GitHub…", "refreshing", 0);
+    }
+
+    getAllReleases()
+      .then(function (releases) {
+        var data = sumApkDownloads(releases);
+        writeDownloadCache(data);
+        renderDownloadTotal(
+          data,
+          "Updated " + timeAgo(data.at) + " · " + describeDownloadSources(data),
+          "ready",
+          from
+        );
+      })
+      .catch(function (error) {
+        if (cached) {
+          renderDownloadTotal(
+            cached,
+            "Showing cached total · GitHub could not be reached",
+            "stale",
+            cached.total
+          );
+          return;
+        }
+
+        setDownloadState("error");
+        setDownloadNote("Live total unavailable. Open GitHub Releases for current counts.");
+        document.querySelectorAll("[data-download-total]").forEach(function (node) {
+          node.textContent = "—";
+        });
+        setDownloadStatus(
+          "The live APK download total could not be loaded. " +
+            (error && error.message ? error.message : "")
+        );
+      });
+  }
+
+  function initHeroRelease() {
+    var downloadLinks = document.querySelectorAll("[data-hero-download]");
+    var versionNodes = document.querySelectorAll("[data-hero-version]");
+    var sizeNodes = document.querySelectorAll("[data-hero-size]");
+    if (!downloadLinks.length && !versionNodes.length && !sizeNodes.length) return;
+
+    getLatestRelease()
+      .then(function (release) {
+        var version = displayVersion(release);
+        var apk = findAsset(release, "apk");
+
+        versionNodes.forEach(function (node) {
+          node.textContent = version;
+        });
+
+        if (apk) {
+          sizeNodes.forEach(function (node) {
+            node.textContent = formatBytes(apk.size);
+          });
+
+          if (apk.browser_download_url) {
+            downloadLinks.forEach(function (link) {
+              link.href = apk.browser_download_url;
+              if (apk.name) link.setAttribute("data-apk-name", apk.name);
+            });
+          }
+        } else {
+          sizeNodes.forEach(function (node) {
+            node.textContent = "See GitHub";
+          });
+        }
+      })
+      .catch(function () {
+        versionNodes.forEach(function (node) {
+          node.textContent = "Latest on GitHub";
+        });
+        sizeNodes.forEach(function (node) {
+          node.textContent = "See GitHub";
+        });
+      });
+  }
+
   function digestFromRelease(release, apkAsset) {
     var digest = apkAsset && typeof apkAsset.digest === "string" ? apkAsset.digest : "";
     var match = digest.match(/sha256:([a-f0-9]{64})/i);
@@ -320,6 +658,42 @@
     if (node && href) node.href = href;
   }
 
+  /* Release notes are written by maintainers and may include signing details
+     that should not be repeated on the public website. Strip certificate
+     fingerprints, distinguished names and local signing configuration before
+     rendering. The APK SHA-256 checksum is a plain 64-character hex digest and
+     is deliberately preserved. */
+  function sanitizeReleaseNotes(markdown) {
+    var text = String(markdown || "");
+
+    text = text.replace(/\b(?:[0-9a-fA-F]{2}:){15,31}[0-9a-fA-F]{2}\b/g, "");
+
+    text = text.replace(/\(([^()\n]*)\)/g, function (match, inside) {
+      if (
+        /(?:\b(?:CN|O|OU|L|ST|C)\s*=|fingerprint|signing\s+identity|\bproduction\s+signing)/i.test(
+          inside
+        )
+      ) {
+        return "";
+      }
+      return match;
+    });
+
+    text = text.replace(
+      /^.*(?:\bsigning\.properties\b|\bkeystore\b|\bkey\s*alias\b|\bstore\s*password\b|\bkey\s*password\b).*$/gim,
+      ""
+    );
+
+    text = text.replace(/\b(?:CN|O|OU|L|ST|C)\s*=\s*[^,\n)]+/g, "");
+    text = text.replace(/\bproduction\s+signing\s+identity\b/gi, "production signing key");
+    text = text.replace(/\bsigning\s+identity\b/gi, "signing key");
+    text = text.replace(/\(\s*\)/g, "");
+    text = text.replace(/[ \t]{2,}/g, " ");
+    text = text.replace(/[ \t]+([.,;:!?])/g, "$1");
+
+    return text.trim();
+  }
+
   /* Minimal, safe Markdown renderer for release notes. */
   function appendInline(parent, text) {
     var pattern = /(`[^`]+`|\*\*[^*]+\*\*|\[[^\]]+\]\(https?:\/\/[^)\s]+\))/g;
@@ -365,14 +739,15 @@
 
   function renderReleaseNotes(container, markdown) {
     container.replaceChildren();
-    if (!markdown || !String(markdown).trim()) {
+    var safeMarkdown = sanitizeReleaseNotes(markdown);
+    if (!safeMarkdown) {
       var empty = document.createElement("p");
       empty.textContent = "This release has no notes.";
       container.appendChild(empty);
       return;
     }
 
-    var lines = String(markdown).replace(/\r\n/g, "\n").split("\n");
+    var lines = safeMarkdown.replace(/\r\n/g, "\n").split("\n");
     var list = null;
     var paragraph = [];
 
@@ -700,6 +1075,8 @@
     initVisualizers();
     initReleasePanel();
     initLatestBadges();
+    initDownloadCounter();
+    initHeroRelease();
     initCopyButtons();
     initLegalToc();
     initMisc();
