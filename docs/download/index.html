@@ -118,7 +118,7 @@
             <div class="release-meta">
               <div class="release-meta__item">
                 <span class="release-meta__label"><svg class="icon icon--stroke" aria-hidden="true"><use href="../assets/images/icons.svg#i-file"></use></svg> File</span>
-                <span class="release-meta__value" data-release-name>Srifyy.apk</span>
+                <span class="release-meta__value" data-release-name>SRIFYY-v1.9.0.apk</span>
               </div>
               <div class="release-meta__item">
                 <span class="release-meta__label"><svg class="icon icon--stroke" aria-hidden="true"><use href="../assets/images/icons.svg#i-package"></use></svg> APK size</span>
@@ -131,7 +131,7 @@
             </div>
 
             <div class="release-actions">
-              <a class="btn btn--primary btn--large" href="https://github.com/reptoscompany/Srifyy/releases/latest" data-release-download>
+              <a class="btn btn--primary btn--large" href="https://github.com/reptoscompany/Srifyy/releases/latest/download/SRIFYY-v1.9.0.apk" data-release-download>
                 <svg class="icon icon--stroke" aria-hidden="true"><use href="../assets/images/icons.svg#i-download"></use></svg>
                 <span data-download-text>Download APK</span>
               </a>
@@ -143,9 +143,11 @@
 
             <p class="release-note">
               <strong>Before installing:</strong> the APK is served directly by GitHub.
-              Your browser may ask you to allow installs from this site. The first
-              launch may also ask for notification permission and access to audio
-              files if you choose local playback.
+              Your browser may ask you to allow installs from this site. If you have
+              <strong>v1.8.0 or an earlier build</strong> installed, uninstall it first
+              (v1.9.0 uses a new production signing key; export a backup in Settings
+              before uninstalling). The first launch may also ask for notification
+              permission and access to audio files for local playback.
             </p>
 
             <div class="release-notes">
@@ -191,9 +193,9 @@
           <div class="side-card" data-reveal>
             <h2><svg class="icon icon--stroke" aria-hidden="true"><use href="../assets/images/icons.svg#i-download"></use></svg> Install in three steps</h2>
             <ol class="steps">
-              <li><strong>Download the APK</strong> Use the button above. It points to the <code>Srifyy.apk</code> asset on the latest GitHub release.</li>
+              <li><strong>Download the APK</strong> Use the button above. It points to the <code data-release-filename>SRIFYY-v1.9.0.apk</code> asset on the latest GitHub release.</li>
               <li><strong>Verify the checksum</strong> Compare the SHA-256 shown above with the file’s hash before opening it.</li>
-              <li><strong>Install and open</strong> Approve the install prompt, then sign in to Spotify or continue with YouTube Music and local files.</li>
+              <li><strong>Uninstall old builds &amp; install</strong> If upgrading from v1.8.0 or earlier, uninstall the old app first, then install and sign in or continue locally.</li>
             </ol>
           </div>
 
@@ -227,9 +229,9 @@
         </div>
         <div class="callout" data-reveal>
           <p><strong>Windows (PowerShell):</strong></p>
-          <p><code>Get-FileHash .\Srifyy.apk -Algorithm SHA256</code></p>
+          <p><code>Get-FileHash .\<span data-release-filename>SRIFYY-v1.9.0.apk</span> -Algorithm SHA256</code></p>
           <p><strong>macOS or Linux:</strong></p>
-          <p><code>sha256sum Srifyy.apk</code></p>
+          <p><code>sha256sum <span data-release-filename>SRIFYY-v1.9.0.apk</span></code></p>
           <p>The result must match the SHA-256 value shown on this page. If it does not, delete the file and download it again from GitHub Releases.</p>
         </div>
         <p class="section-lede" data-reveal>

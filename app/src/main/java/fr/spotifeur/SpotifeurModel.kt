@@ -44,6 +44,11 @@ import fr.spotifeur.data.BackgroundRequests
 import fr.spotifeur.data.SpotifySearch
 import fr.spotifeur.data.SpotifySession
 import fr.spotifeur.data.SpotifyTransport
+import fr.spotifeur.data.auth.AuthSnapshot
+import fr.spotifeur.data.auth.GoogleAccountStore
+import fr.spotifeur.data.auth.resolveGoogleIdentityStatus
+import fr.spotifeur.data.auth.resolveSpotifyStatus
+import fr.spotifeur.data.auth.resolveYouTubeMusicStatus
 import fr.spotifeur.data.youtube.YTM_PLAYLIST_PREFIX
 import fr.spotifeur.data.youtube.YTM_TRACK_PREFIX
 import fr.spotifeur.data.youtube.isYouTubeTrack
@@ -61,7 +66,11 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -233,6 +242,37 @@ class SpotifeurModel(private val app: Application) : AndroidViewModel(app) {
     /** Row identifiers of the account's playlists as last read, to remove one row. Main thread only. */
     private val youTubeRows = HashMap<String, YouTubeAccountPlaylist>()
     private var youTubeJob: Job? = null
+
+    internal val authState: StateFlow<AuthSnapshot> = combine(
+        combine(discovery, account, guest) { d, a, g -> Triple(d, a, g) },
+        combine(GoogleAccountStore.session, youTubeAccount, youTubeLoading) { google, ytInfo, ytLoading ->
+            Triple(google, ytInfo, ytLoading)
+        },
+    ) { (d, a, g), (google, ytInfo, ytLoading) ->
+        AuthSnapshot(
+            spotify = resolveSpotifyStatus(
+                spotifyEnabled = d.spotifyEnabled,
+                working = a.working,
+                error = a.error,
+            ),
+            googleIdentity = resolveGoogleIdentityStatus(google),
+            youTubeMusic = resolveYouTubeMusicStatus(ytInfo, ytLoading),
+            guestMode = g,
+        )
+    }.stateIn(
+        scope = viewModelScope,
+        started = SharingStarted.Eagerly,
+        initialValue = AuthSnapshot(
+            spotify = resolveSpotifyStatus(
+                spotifyEnabled = mutableDiscovery.value.spotifyEnabled,
+                working = mutableAccount.value.working,
+                error = mutableAccount.value.error,
+            ),
+            googleIdentity = resolveGoogleIdentityStatus(GoogleAccountStore.currentSession()),
+            youTubeMusic = resolveYouTubeMusicStatus(youTubeAccount.value, mutableYouTubeLoading.value),
+            guestMode = mutableGuest.value,
+        ),
+    )
 
     /** Checks the cookies of Google's sign-in page, keeps them, then reads the library. */
     suspend fun connectGoogle(cookie: String, visitorData: String?, dataSyncId: String?): YouTubeAccountInfo {

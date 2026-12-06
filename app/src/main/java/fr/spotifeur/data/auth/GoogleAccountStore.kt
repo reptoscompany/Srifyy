@@ -76,6 +76,11 @@ object GoogleAccountStore {
     val hasPreviouslyAuthorized: Boolean
         get() = preferences?.getBoolean(KEY_PREVIOUSLY_AUTHORIZED, false) == true
 
+    fun currentSession(): GoogleAccountSession? = mutableSession.value
+
+    fun hasValidSession(nowEpochSec: Long = System.currentTimeMillis() / 1000L): Boolean =
+        mutableSession.value?.let { !it.isCredentialExpired(nowEpochSec) } == true
+
     fun init(context: Context) {
         if (app != null) return
         app = context.applicationContext

@@ -228,14 +228,26 @@
     return tag || "Latest release";
   }
 
-  function findAsset(release, type) {
+  function findAsset(release, type, apkAsset) {
     var assets = Array.isArray(release.assets) ? release.assets : [];
 
     if (type === "apk") {
       var apks = assets.filter(function (asset) {
-        return asset && /\.apk$/i.test(asset.name || "");
+        var name = (asset && asset.name) || "";
+        return /\.apk$/i.test(name) && !/([-_]debug|androidtest)/i.test(name);
       });
       if (!apks.length) return null;
+
+      var tag = String(release.tag_name || "").trim();
+      var normalizedTag = tag ? (tag.charAt(0).toLowerCase() === "v" ? tag : "v" + tag) : "";
+      var expectedVersioned = normalizedTag ? ("srifyy-" + normalizedTag + ".apk").toLowerCase() : "";
+
+      var versionedMatch = expectedVersioned
+        ? apks.find(function (asset) {
+            return (asset.name || "").toLowerCase() === expectedVersioned;
+          })
+        : null;
+      if (versionedMatch) return versionedMatch;
 
       var exact = apks.find(function (asset) {
         return (asset.name || "").toLowerCase() === "srifyy.apk";
@@ -244,6 +256,13 @@
     }
 
     if (type === "sha256") {
+      var apkName = apkAsset && apkAsset.name ? apkAsset.name.toLowerCase() : "";
+      if (apkName) {
+        var exactSha = assets.find(function (asset) {
+          return (asset && asset.name ? asset.name.toLowerCase() : "") === apkName + ".sha256";
+        });
+        if (exactSha) return exactSha;
+      }
       return (
         assets.find(function (asset) {
           return /\.sha256$/i.test(asset.name || "");
@@ -463,7 +482,7 @@
           throw new Error("This release does not include an APK asset.");
         }
 
-        var shaAsset = findAsset(release, "sha256");
+        var shaAsset = findAsset(release, "sha256", apk);
         var checksum = digestFromRelease(release, apk);
         var browserUrl = release.html_url || RELEASES_URL;
         var releaseUrl = /^https:\/\/github\.com\//.test(browserUrl) ? browserUrl : RELEASES_URL;
@@ -476,6 +495,9 @@
         setText(scope, "[data-release-size]", formatBytes(apk.size));
         setText(scope, "[data-release-name]", apk.name || "SRIFYY APK");
         setText(scope, "[data-release-notes-version]", version);
+        scope.querySelectorAll("[data-release-filename]").forEach(function (node) {
+          node.textContent = apk.name || "SRIFYY APK";
+        });
 
         var downloadLinks = scope.querySelectorAll("[data-release-download]");
         downloadLinks.forEach(function (link) {

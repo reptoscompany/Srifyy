@@ -96,4 +96,27 @@ class NativeGoogleAuthTest {
         assertNull(GoogleAccountSession.decodeJson("{}"))
         assertNull(GoogleAccountSession.decodeJson("not-json"))
     }
+
+    @Test
+    fun systemAccountChooserFallbackMatchesRecoverableFailuresOnly() {
+        assertTrue(NativeGoogleAuth.shouldFallbackToSystemAccountChooser(NativeGoogleAuthOutcome.MissingConfig))
+        assertTrue(NativeGoogleAuth.shouldFallbackToSystemAccountChooser(NativeGoogleAuthOutcome.NoGoogleAccount))
+        assertTrue(NativeGoogleAuth.shouldFallbackToSystemAccountChooser(NativeGoogleAuthOutcome.DeveloperConfigurationError("28444")))
+        assertTrue(NativeGoogleAuth.shouldFallbackToSystemAccountChooser(NativeGoogleAuthOutcome.Error("gms error")))
+
+        assertFalse(NativeGoogleAuth.shouldFallbackToSystemAccountChooser(NativeGoogleAuthOutcome.Cancelled))
+        assertFalse(NativeGoogleAuth.shouldFallbackToSystemAccountChooser(NativeGoogleAuthOutcome.Offline))
+        assertFalse(NativeGoogleAuth.shouldFallbackToSystemAccountChooser(NativeGoogleAuthOutcome.TokenValidationFailed(GoogleTokenErrorReason.EXPIRED)))
+        assertFalse(
+            NativeGoogleAuth.shouldFallbackToSystemAccountChooser(
+                NativeGoogleAuthOutcome.Success(
+                    GoogleAccountSession(
+                        subject = "sub-1",
+                        email = "alex@gmail.com",
+                        idToken = "id.token.sig",
+                    ),
+                ),
+            ),
+        )
+    }
 }

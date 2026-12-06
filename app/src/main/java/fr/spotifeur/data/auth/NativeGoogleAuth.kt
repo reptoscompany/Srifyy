@@ -187,7 +187,7 @@ internal object NativeGoogleAuth {
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (noCredential: NoCredentialException) {
-            if (initial.filterByAuthorizedAccounts) {
+            if (initial.filterByAuthorizedAccounts && mode != GoogleSignInMode.SILENT_OR_REFRESH) {
                 // Previously authorized token is unavailable or revoked; fall back to full account chooser.
                 try {
                     attempt(
@@ -210,6 +210,36 @@ internal object NativeGoogleAuth {
             logCredentialFailure("initial", failure)
             classifyException(failure)
         }
+    }
+
+    /**
+     * Silently refreshes an expired Google Identity session without prompting the user with an
+     * interactive account chooser if Credential Manager cannot re-issue a token silently.
+     */
+    suspend fun refreshSessionSilently(
+        context: Context,
+        configuredWebClientId: String? = BuildConfig.GOOGLE_WEB_CLIENT_ID,
+    ): NativeGoogleAuthOutcome {
+        val current = GoogleAccountStore.currentSession() ?: return NativeGoogleAuthOutcome.NoGoogleAccount
+        if (!current.isCredentialExpired()) return NativeGoogleAuthOutcome.Success(current)
+        val activity = findActivity(context) ?: return NativeGoogleAuthOutcome.Error(null)
+        return signIn(
+            context = activity,
+            mode = GoogleSignInMode.SILENT_OR_REFRESH,
+            configuredWebClientId = configuredWebClientId,
+        )
+    }
+
+    /** True when native Google Credential Manager couldn't pick an account and Android's system chooser should open instead. */
+    fun shouldFallbackToSystemAccountChooser(outcome: NativeGoogleAuthOutcome): Boolean = when (outcome) {
+        NativeGoogleAuthOutcome.MissingConfig,
+        NativeGoogleAuthOutcome.NoGoogleAccount,
+        is NativeGoogleAuthOutcome.DeveloperConfigurationError,
+        is NativeGoogleAuthOutcome.Error -> true
+        is NativeGoogleAuthOutcome.Success,
+        NativeGoogleAuthOutcome.Cancelled,
+        NativeGoogleAuthOutcome.Offline,
+        is NativeGoogleAuthOutcome.TokenValidationFailed -> false
     }
 
     suspend fun signOut(context: Context) {

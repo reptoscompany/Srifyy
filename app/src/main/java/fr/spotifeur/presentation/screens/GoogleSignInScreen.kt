@@ -83,9 +83,12 @@ import androidx.navigation.NavHostController
 import fr.spotifeur.BuildConfig
 import fr.spotifeur.R
 import fr.spotifeur.SpotifeurModel
+import fr.spotifeur.data.auth.GoogleAccountStore
 import fr.spotifeur.data.auth.GoogleSignInMode
 import fr.spotifeur.data.auth.NativeGoogleAuth
 import fr.spotifeur.data.auth.NativeGoogleAuthOutcome
+import fr.spotifeur.data.auth.resolveGooglePickerMode
+import fr.spotifeur.data.auth.shouldClearUnlinkedGoogleIdentityOnCancel
 import fr.spotifeur.data.diagnostics.DiagnosticLog
 import fr.spotifeur.data.youtube.YouTubeAuthRequired
 import fr.spotifeur.data.youtube.YouTubeFailure
@@ -218,7 +221,7 @@ internal fun parseAccountChooserResult(
     return GoogleAccountChoice(email = email, fromCredentialManager = false)
 }
 
-private fun createGoogleAccountChooserIntent(): Intent =
+internal fun createGoogleAccountChooserIntent(): Intent =
     AccountManager.newChooseAccountIntent(
         null,
         null,
@@ -356,8 +359,10 @@ private suspend fun WebView.evaluateConfigRaw(): String? = suspendCancellableCor
 
 @Composable
 fun GoogleSignInScreen(model: SpotifeurModel, navController: NavHostController) {
+    val isSwitchingAccount = remember { model.youTubeAccount.value != null }
     GoogleSignInContent(
         model = model,
+        isSwitchingAccount = isSwitchingAccount,
         autoLaunchPicker = true,
         onFinished = { navController.popBackStack() },
         onClose = { navController.popBackStack() },
@@ -370,6 +375,7 @@ fun GoogleSignInScreen(model: SpotifeurModel, navController: NavHostController) 
 internal fun GoogleSignInContent(
     model: SpotifeurModel,
     initialAccount: GoogleAccountChoice? = null,
+    isSwitchingAccount: Boolean = false,
     startWithWebAuthorization: Boolean = false,
     autoLaunchPicker: Boolean = true,
     onFinished: () -> Unit,
@@ -399,6 +405,20 @@ internal fun GoogleSignInContent(
     var error by remember { mutableStateOf<String?>(null) }
     var webView by remember { mutableStateOf<WebView?>(null) }
     var sentToMusic by remember { mutableStateOf(false) }
+    val hadYouTubeSessionAtStart = remember { model.youTubeAccount.value != null }
+    var pickedGoogleIdentityThisFlow by remember { mutableStateOf(false) }
+
+    fun closeWithReconciliation() {
+        if (pickedGoogleIdentityThisFlow && shouldClearUnlinkedGoogleIdentityOnCancel(
+                hadExistingYouTubeSession = hadYouTubeSessionAtStart,
+                isYouTubeCurrentlySignedIn = model.youTubeAccount.value != null,
+            )
+        ) {
+            GoogleAccountStore.clear()
+            scope.launch { NativeGoogleAuth.signOut(context) }
+        }
+        onClose()
+    }
 
     fun openAuthorizationStep(account: GoogleAccountChoice?) {
         error = null
@@ -424,7 +444,7 @@ internal fun GoogleSignInContent(
             openAuthorizationStep(account)
         } else if (result.resultCode == Activity.RESULT_CANCELED) {
             if (step is GoogleSignInStep.AccountPickerLanding && autoLaunchPicker) {
-                onClose()
+                closeWithReconciliation()
             }
         } else {
             openAuthorizationStep(null)
@@ -460,6 +480,7 @@ internal fun GoogleSignInContent(
             when (outcome) {
                 is NativeGoogleAuthOutcome.Success -> {
                     pickingAccount = false
+                    pickedGoogleIdentityThisFlow = true
                     DiagnosticLog.record("youtube-account", "credential manager selected account=${outcome.session.email.substringAfter('@', "google")}")
                     openAuthorizationStep(
                         GoogleAccountChoice(
@@ -472,9 +493,10 @@ internal fun GoogleSignInContent(
                 }
                 NativeGoogleAuthOutcome.Cancelled -> {
                     pickingAccount = false
-                    if (closeOnCancel) onClose()
+                    if (closeOnCancel) closeWithReconciliation()
                 }
-                NativeGoogleAuthOutcome.Offline -> {
+                NativeGoogleAuthOutcome.Offline,
+                is NativeGoogleAuthOutcome.TokenValidationFailed -> {
                     pickingAccount = false
                     error = NativeGoogleAuth.formatOutcomeMessage(context, outcome)
                 }
@@ -512,7 +534,13 @@ internal fun GoogleSignInContent(
     LaunchedEffect(autoLaunchPicker) {
         if (autoLaunchPicker && !autoLaunched && step is GoogleSignInStep.AccountPickerLanding) {
             autoLaunched = true
-            launchGoogleAccountPicker(mode = GoogleSignInMode.DEFAULT, closeOnCancel = true)
+            launchGoogleAccountPicker(
+                mode = resolveGooglePickerMode(
+                    isSwitchingAccount = isSwitchingAccount,
+                    hasActiveYouTubeSession = hadYouTubeSessionAtStart,
+                ),
+                closeOnCancel = true,
+            )
         }
     }
 
@@ -527,7 +555,7 @@ internal fun GoogleSignInContent(
     /** Leaving after signing in keeps the account instead of dropping it. */
     fun leave() {
         if (step is GoogleSignInStep.AccountPickerLanding) {
-            onClose()
+            closeWithReconciliation()
             return
         }
         val view = webView
@@ -539,14 +567,14 @@ internal fun GoogleSignInContent(
                 error = null
                 step = GoogleSignInStep.AccountPickerLanding
             }
-            LeaveAction.FINISH -> if (view != null && cookie != null) finish(view, cookie) else onClose()
-            LeaveAction.CONTINUE_TO_MUSIC -> if (view != null) continueToMusic(view, host.ifBlank { "unknown" }) else onClose()
+            LeaveAction.FINISH -> if (view != null && cookie != null) finish(view, cookie) else closeWithReconciliation()
+            LeaveAction.CONTINUE_TO_MUSIC -> if (view != null) continueToMusic(view, host.ifBlank { "unknown" }) else closeWithReconciliation()
         }
     }
 
     BackHandler {
         when (step) {
-            GoogleSignInStep.AccountPickerLanding -> if (!pickingAccount) onClose()
+            GoogleSignInStep.AccountPickerLanding -> if (!pickingAccount) closeWithReconciliation()
             is GoogleSignInStep.WebSessionAuthorization -> {
                 val view = webView
                 when {
@@ -613,7 +641,14 @@ internal fun GoogleSignInContent(
                         GoogleAccountPickerLanding(
                             pickingAccount = pickingAccount,
                             errorMessage = error,
-                            onContinueWithGoogle = { launchGoogleAccountPicker(mode = GoogleSignInMode.DEFAULT) },
+                            onContinueWithGoogle = {
+                                launchGoogleAccountPicker(
+                                    mode = resolveGooglePickerMode(
+                                        isSwitchingAccount = isSwitchingAccount || pickedGoogleIdentityThisFlow,
+                                        hasActiveYouTubeSession = hadYouTubeSessionAtStart,
+                                    ),
+                                )
+                            },
                             onWebAuthorizationFallback = { openAuthorizationStep(null) },
                         )
                     }

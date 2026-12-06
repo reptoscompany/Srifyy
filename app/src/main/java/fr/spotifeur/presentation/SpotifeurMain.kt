@@ -45,6 +45,7 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalView
@@ -56,6 +57,8 @@ import androidx.navigation.compose.rememberNavController
 import fr.spotifeur.BottomNavItem
 import fr.spotifeur.R
 import fr.spotifeur.SpotifeurModel
+import fr.spotifeur.data.auth.GoogleAccountStore
+import fr.spotifeur.data.auth.NativeGoogleAuth
 import fr.spotifeur.data.preferences.NavBarStyle
 import fr.spotifeur.data.preferences.sanitizeNavBarCornerRadius
 import fr.spotifeur.presentation.components.DismissUndoBar
@@ -104,6 +107,14 @@ fun SpotifeurMain(model: SpotifeurModel) {
     val youTubeAccount by model.youTubeAccount.collectAsStateWithLifecycle()
     val guest by model.guest.collectAsStateWithLifecycle()
     val spotifySignInRequested by model.spotifySignInRequested.collectAsStateWithLifecycle()
+    val context = LocalContext.current
+    val online by model.online.collectAsStateWithLifecycle()
+    val googleIdentity by GoogleAccountStore.session.collectAsStateWithLifecycle()
+    LaunchedEffect(online, googleIdentity?.subject, youTubeAccount != null) {
+        if (online && youTubeAccount != null && googleIdentity?.isCredentialExpired() == true) {
+            NativeGoogleAuth.refreshSessionSilently(context)
+        }
+    }
     // Signing in is optional: show the login hub when neither Spotify nor YouTube Music is connected (unless guest mode is active)
     // or when Settings explicitly requested Spotify sign-in while already using YouTube Music.
     if (shouldShowStartupAuthScreen(discovery.spotifyEnabled, youTubeAccount != null, guest, spotifySignInRequested)) {

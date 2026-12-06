@@ -143,7 +143,7 @@
             <summary>Why does Android block the APK? <svg class="icon icon--stroke" aria-hidden="true"><use href="../assets/images/icons.svg#i-chevron-down"></use></svg></summary>
             <div>
               <p>Android blocks apps installed outside an app store until you allow the source. Open the browser or file manager you used, allow “Install unknown apps” for that app, then open the APK again.</p>
-              <p>If you previously installed a build signed with a different key, Android will refuse to update it. Uninstall the old build first; this erases SRIFYY’s local settings and downloads.</p>
+              <p>If you previously installed v1.8.0 or a build signed with a different key, Android will refuse to update it. Uninstall the old build first (export your backup in Settings beforehand if needed); uninstalling erases SRIFYY’s local settings and downloads.</p>
               <p>Verify the SHA-256 of the APK against the value on the <a href="../download/">download page</a> before installing.</p>
             </div>
           </details>
@@ -190,9 +190,9 @@
             <summary>How do I verify the SHA-256? <svg class="icon icon--stroke" aria-hidden="true"><use href="../assets/images/icons.svg#i-chevron-down"></use></svg></summary>
             <div>
               <p>On Windows PowerShell:</p>
-              <p><code>Get-FileHash .\Srifyy.apk -Algorithm SHA256</code></p>
+              <p><code>Get-FileHash .\SRIFYY-v1.9.0.apk -Algorithm SHA256</code></p>
               <p>On macOS or Linux:</p>
-              <p><code>sha256sum Srifyy.apk</code></p>
+              <p><code>sha256sum SRIFYY-v1.9.0.apk</code></p>
               <p>Compare the result with the checksum shown on the download page. If they differ, download the APK again from GitHub Releases.</p>
             </div>
           </details>

@@ -2,7 +2,11 @@
 
 package fr.spotifeur.presentation.screens
 
+import android.accounts.AccountManager
+import android.app.Activity
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.expandVertically
@@ -67,9 +71,11 @@ import androidx.compose.ui.unit.sp
 import fr.spotifeur.AccountUi
 import fr.spotifeur.R
 import fr.spotifeur.SpotifeurModel
-import fr.spotifeur.data.auth.GoogleSignInMode
+import fr.spotifeur.data.auth.GoogleAccountStore
 import fr.spotifeur.data.auth.NativeGoogleAuth
 import fr.spotifeur.data.auth.NativeGoogleAuthOutcome
+import fr.spotifeur.data.auth.resolveGooglePickerMode
+import fr.spotifeur.data.auth.shouldClearUnlinkedGoogleIdentityOnCancel
 import kotlinx.coroutines.launch
 import fr.spotifeur.ui.glass.GlassBackdrop
 import fr.spotifeur.ui.glass.GlassButton
@@ -116,8 +122,28 @@ fun AccountScreen(
     var youtubeBusy by remember { mutableStateOf(false) }
     var youtubeStatus by remember { mutableStateOf<Pair<String, Boolean>?>(null) }
     var youtubeInitialAccount by remember { mutableStateOf<GoogleAccountChoice?>(null) }
+    var hadYouTubeSessionBeforeAuth by remember { mutableStateOf(false) }
+    var youtubePickedGoogleIdentity by remember { mutableStateOf(false) }
     var spotifyGoogle by remember { mutableStateOf(false) }
     var spotifyGoogleFailed by remember { mutableStateOf(false) }
+
+    val systemAccountChooserLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.StartActivityForResult(),
+    ) { result ->
+        youtubeBusy = false
+        val chosen = parseAccountChooserResult(
+            resultCode = result.resultCode,
+            accountName = result.data?.getStringExtra(AccountManager.KEY_ACCOUNT_NAME),
+            accountType = result.data?.getStringExtra(AccountManager.KEY_ACCOUNT_TYPE),
+        )
+        if (chosen != null) {
+            youtubeInitialAccount = chosen
+            mode = AuthEntryMode.YOUTUBE_MUSIC
+        } else if (result.resultCode != Activity.RESULT_CANCELED) {
+            youtubeInitialAccount = null
+            mode = AuthEntryMode.YOUTUBE_MUSIC
+        }
+    }
 
     LaunchedEffect(startWithSpotify, account.working, account.codeLength, account.error) {
         if (startWithSpotify || account.working || account.codeLength != null || account.error != null) {
@@ -129,10 +155,25 @@ fun AccountScreen(
         GoogleSignInContent(
             model = model,
             initialAccount = youtubeInitialAccount,
+            isSwitchingAccount = hadYouTubeSessionBeforeAuth,
             startWithWebAuthorization = true,
             autoLaunchPicker = false,
-            onFinished = { mode = AuthEntryMode.LANDING },
-            onClose = { mode = AuthEntryMode.LANDING },
+            onFinished = {
+                youtubePickedGoogleIdentity = false
+                mode = AuthEntryMode.LANDING
+            },
+            onClose = {
+                if (youtubePickedGoogleIdentity && shouldClearUnlinkedGoogleIdentityOnCancel(
+                        hadExistingYouTubeSession = hadYouTubeSessionBeforeAuth,
+                        isYouTubeCurrentlySignedIn = model.youTubeAccount.value != null,
+                    )
+                ) {
+                    GoogleAccountStore.clear()
+                    scope.launch { NativeGoogleAuth.signOut(ctx) }
+                }
+                youtubePickedGoogleIdentity = false
+                mode = AuthEntryMode.LANDING
+            },
         )
         return
     }
@@ -274,10 +315,17 @@ fun AccountScreen(
                                         model.clearAccountError()
                                         youtubeStatus = null
                                         youtubeBusy = true
+                                        hadYouTubeSessionBeforeAuth = model.youTubeAccount.value != null
+                                        val pickerMode = resolveGooglePickerMode(
+                                            isSwitchingAccount = hadYouTubeSessionBeforeAuth,
+                                            hasActiveYouTubeSession = hadYouTubeSessionBeforeAuth,
+                                        )
                                         scope.launch {
+                                            var launchedChooser = false
                                             try {
-                                                when (val outcome = NativeGoogleAuth.signIn(ctx, GoogleSignInMode.DEFAULT)) {
+                                                when (val outcome = NativeGoogleAuth.signIn(ctx, pickerMode)) {
                                                     is NativeGoogleAuthOutcome.Success -> {
+                                                        youtubePickedGoogleIdentity = true
                                                         youtubeInitialAccount = GoogleAccountChoice(
                                                             email = outcome.session.email,
                                                             displayName = outcome.session.displayName,
@@ -287,19 +335,29 @@ fun AccountScreen(
                                                         mode = AuthEntryMode.YOUTUBE_MUSIC
                                                     }
                                                     NativeGoogleAuthOutcome.Cancelled -> Unit
-                                                    NativeGoogleAuthOutcome.Offline -> {
+                                                    NativeGoogleAuthOutcome.Offline,
+                                                    is NativeGoogleAuthOutcome.TokenValidationFailed -> {
                                                         NativeGoogleAuth.formatOutcomeMessage(ctx, outcome)?.let {
                                                             youtubeStatus = it to true
                                                         }
                                                     }
                                                     else -> {
-                                                        // Fall back seamlessly to direct YouTube Music authorization when native picker keys/GMS are unavailable.
-                                                        youtubeInitialAccount = null
-                                                        mode = AuthEntryMode.YOUTUBE_MUSIC
+                                                        // Fall back to Android's official Google account chooser before direct YouTube Music web authorization.
+                                                        val chooserLaunch = runCatching {
+                                                            systemAccountChooserLauncher.launch(createGoogleAccountChooserIntent())
+                                                        }
+                                                        if (chooserLaunch.isSuccess) {
+                                                            launchedChooser = true
+                                                        } else {
+                                                            youtubeInitialAccount = null
+                                                            mode = AuthEntryMode.YOUTUBE_MUSIC
+                                                        }
                                                     }
                                                 }
                                             } finally {
-                                                youtubeBusy = false
+                                                if (!launchedChooser) {
+                                                    youtubeBusy = false
+                                                }
                                             }
                                         }
                                     },

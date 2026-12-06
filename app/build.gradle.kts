@@ -1,3 +1,4 @@
+import java.io.File
 import java.security.DigestInputStream
 import java.security.MessageDigest
 import java.util.Properties
@@ -25,9 +26,33 @@ val googleWebClientId = (System.getenv("SPOTIFEUR_GOOGLE_WEB_CLIENT_ID")?.takeIf
 
 val appVersionCode = providers.gradleProperty("srifyyVersionCode").map(String::toInt).getOrElse(26)
 val appVersionName = providers.gradleProperty("srifyyVersionName").getOrElse("1.9.0")
-val signingStoreFile = (System.getenv("SIGNING_STORE_FILE")?.takeIf { it.isNotBlank() }
-    ?: providers.gradleProperty("spotifeurSigningStoreFile").orNull?.takeIf { it.isNotBlank() })
-    ?.let(::file)
+val userHomeDir = File(System.getProperty("user.home"))
+fun resolvePathWithTilde(path: String): File {
+    val trimmed = path.trim()
+    return when {
+        trimmed == "~" -> userHomeDir
+        trimmed.startsWith("~/") -> File(userHomeDir, trimmed.removePrefix("~/"))
+        else -> file(trimmed)
+    }
+}
+
+val externalSigningPropertiesFile = File(userHomeDir, ".config/srifyy/signing.properties")
+val externalSigningProperties = Properties().apply {
+    if (externalSigningPropertiesFile.isFile) {
+        externalSigningPropertiesFile.inputStream().use { load(it) }
+    }
+}
+
+fun signingSetting(envName: String, gradlePropName: String, filePropName: String): String? =
+    System.getenv(envName)?.takeIf { it.isNotBlank() }
+        ?: providers.gradleProperty(gradlePropName).orNull?.takeIf { it.isNotBlank() }
+        ?: externalSigningProperties.getProperty(filePropName)?.trim()?.takeIf { it.isNotBlank() }
+
+val signingStoreFilePath = signingSetting("SIGNING_STORE_FILE", "spotifeurSigningStoreFile", "storeFile")
+val signingStoreFile = signingStoreFilePath?.let(::resolvePathWithTilde)
+val signingStorePassword = signingSetting("SIGNING_STORE_PASSWORD", "spotifeurSigningStorePassword", "storePassword")
+val signingKeyAlias = signingSetting("SIGNING_KEY_ALIAS", "spotifeurSigningKeyAlias", "keyAlias")
+val signingKeyPassword = signingSetting("SIGNING_KEY_PASSWORD", "spotifeurSigningKeyPassword", "keyPassword")
 
 android {
     namespace = "fr.spotifeur"
@@ -48,22 +73,19 @@ android {
 
     signingConfigs {
         create("release") {
-            if (signingStoreFile != null && signingStoreFile.isFile) {
+            if (signingStoreFile != null) {
                 storeFile = signingStoreFile
-                storePassword = System.getenv("SIGNING_STORE_PASSWORD")
-                    ?: providers.gradleProperty("spotifeurSigningStorePassword").orNull
-                keyAlias = System.getenv("SIGNING_KEY_ALIAS")
-                    ?: providers.gradleProperty("spotifeurSigningKeyAlias").orNull
-                keyPassword = System.getenv("SIGNING_KEY_PASSWORD")
-                    ?: providers.gradleProperty("spotifeurSigningKeyPassword").orNull
             }
+            storePassword = signingStorePassword
+            keyAlias = signingKeyAlias
+            keyPassword = signingKeyPassword
         }
     }
 
     buildTypes {
         getByName("release") {
             isMinifyEnabled = false
-            signingConfig = signingConfigs.getByName("release").takeIf { it.storeFile != null }
+            signingConfig = signingConfigs.getByName("release")
         }
     }
 
@@ -80,6 +102,46 @@ android {
         sourceSets.getByName("main").jniLibs.srcDir(layout.buildDirectory.dir("generated/spotifyRuntime/jniLibs").get().asFile)
         // Offline verification: no socket can open, with no phone setting touched.
         if (project.hasProperty("spotifeurNoInternet")) sourceSets.getByName("debug").manifest.srcFile("src/noInternet/AndroidManifest.xml")
+    }
+}
+
+val releaseSigningRequiredTasks = setOf(
+    "validateSigningRelease",
+    "packageRelease",
+    "assembleRelease",
+    "bundleRelease",
+    "packageReleaseBundle",
+    "signReleaseBundle"
+)
+
+gradle.taskGraph.whenReady {
+    val requiresReleaseSigning = allTasks.any { task ->
+        task.project == project && task.name in releaseSigningRequiredTasks
+    }
+    if (requiresReleaseSigning) {
+        val missing = buildList {
+            if (signingStoreFile == null) add("storeFile")
+            if (signingStorePassword.isNullOrBlank()) add("storePassword")
+            if (signingKeyAlias.isNullOrBlank()) add("keyAlias")
+            if (signingKeyPassword.isNullOrBlank()) add("keyPassword")
+        }
+        if (missing.isNotEmpty()) {
+            val sourceHint = if (!externalSigningPropertiesFile.isFile) {
+                "External signing file not found: ${externalSigningPropertiesFile.absolutePath}."
+            } else {
+                "External signing file found (${externalSigningPropertiesFile.absolutePath}), but missing or blank keys."
+            }
+            throw GradleException(
+                "Release signing configuration incomplete (missing: ${missing.joinToString(", ")}). " +
+                    "$sourceHint Provide storeFile, storePassword, keyAlias, and keyPassword in " +
+                    "${externalSigningPropertiesFile.absolutePath} or via SIGNING_* environment variables."
+            )
+        }
+        if (!signingStoreFile!!.isFile || !signingStoreFile.canRead()) {
+            throw GradleException(
+                "Release keystore file does not exist or is not readable: ${signingStoreFile.absolutePath}"
+            )
+        }
     }
 }
 

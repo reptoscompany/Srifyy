@@ -7,8 +7,15 @@
 build/
 .gradle/
 local.properties
+# Signing credentials and keystores
 *.keystore
 *.jks
+*.p12
+*.pkcs12
+signing.properties
+keystore.properties
+*signing*.properties
+*keystore*.properties
 .idea/
 *.iml
 
